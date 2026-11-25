@@ -38,7 +38,7 @@
 async function spreadsheetSoak(options = {}) {
   const config = {
     seed: 1, sessions: 2, randomRounds: 30, settleMs: 900, quick: false, keepTables: false,
-    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
+    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'convert-to-plate', 'html-tool-bridge-read', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
     ...options,
   };
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
@@ -2431,6 +2431,57 @@ async function spreadsheetSoak(options = {}) {
       if (!/255,\s*0,\s*0|#ff0000/i.test(stored(1, 1, 'backgroundColor') || '')) dataLoss.push({ context, where: 'stored table', problem: 'a fill colour picked live in the popup was not saved' });
       if (!/0,\s*0,\s*255|#0000ff/i.test(stored(1, 2, 'color') || '')) dataLoss.push({ context, where: 'stored table', problem: 'a text colour picked live in the popup was not saved' });
       await verify('colour-live: values unchanged', true);
+    },
+    // Convert to well plate (spreadsheet popup): the plate size that fits is offered, cells that would not fit are counted and need a
+    // tick, Undo conversion brings the sheet back, and after Update the stored table is a well plate (A, B, C... down; 1, 2, 3... across)
+    // holding every value at the same row and column, and the cell colour. Nothing may be lost.
+    async 'convert-to-plate'() {
+      const uid = await createTable('convert to plate', { rows: 5, cols: 7 });
+      if (!uid) return;
+      await typeInto(uid, 0, 0, 'a1'); await typeInto(uid, 3, 5, 'z9'); await typeInto(uid, 1, 2, 'mid');
+      const dialog = await openPopupFor(uid);
+      openFormatBar(dialog);
+      const cellAt = (x, y) => dialog.querySelector(`td[data-x="${x}"][data-y="${y}"]`);
+      const swatch = [...dialog.querySelectorAll('input[type="color"]')].find(i => i.getAttribute('aria-label') === 'Selected cell background color');
+      if (swatch && cellAt(2, 1)) { press(cellAt(2, 1)); await sleep(250); swatch.value = '#ff0000'; swatch.dispatchEvent(new Event('input', { bubbles: true })); await sleep(900); }
+      const button = dialog.querySelector('.inline-spreadsheet-convert-plate');
+      const panel = dialog.querySelector('.inline-spreadsheet-convert-plate-panel');
+      const button2 = name => [...panel.querySelectorAll('button')].find(b => b.textContent.trim() === name);
+      if (!button || !panel) { fail('the popup has no Convert to well plate button'); [...dialog.querySelectorAll('button')].find(b => /^Cancel/.test(b.textContent.trim()))?.click(); await waitPopupGone(); return; }
+      button.click(); await sleep(300);
+      const size = panel.querySelector('select');
+      if (panel.hidden || !size) { fail('Convert to well plate did not open its panel'); return; }
+      if (size.value !== '24') dataLoss.push({ context, where: 'convert panel', problem: `4 rows x 6 columns of data should offer the 24-well plate, not ${size.value}` });
+      if (button2('Convert')?.disabled) fail('Convert is disabled although the data fits');
+      size.value = '6'; size.dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);
+      if (!/not fit/.test(panel.textContent) || !button2('Convert')?.disabled) fail('a plate that is too small gave no warning, or Convert stayed enabled without the tick', { panel: panel.textContent.slice(0, 160) });
+      size.value = '24'; size.dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);
+      button2('Convert').click(); await sleep(1200);
+      const select = dialog.querySelector('select[aria-label="Spreadsheet layout"]');
+      if (select?.value !== 'plate-24' || !button.hidden) fail('after converting the layout is not the 24-well plate or the Convert button is still shown', { layout: select?.value });
+      const converted = dialog.querySelectorAll('.jss_worksheet tbody tr').length;
+      if (converted !== 4) fail('the converted plate popup does not have 4 rows', { rows: converted });
+      const value = (x, y) => cellAt(x, y)?.textContent.trim();
+      if (value(0, 0) !== 'a1' || value(5, 3) !== 'z9' || value(2, 1) !== 'mid') dataLoss.push({ context, where: 'popup after converting', problem: 'cell contents moved or were lost', have: [value(0, 0), value(5, 3), value(2, 1)].join('|') });
+      if (!/255,\s*0,\s*0/.test(getComputedStyle(cellAt(2, 1)).backgroundColor)) fail('the red fill of a cell did not come along when converting');
+      button2('Undo conversion')?.click(); await sleep(1200);
+      if (select?.value !== 'custom' || dialog.querySelectorAll('.jss_worksheet tbody tr').length !== 5 || value(5, 3) !== 'z9' || button.hidden) dataLoss.push({ context, where: 'popup after Undo conversion', problem: 'the original spreadsheet did not come back', rows: dialog.querySelectorAll('.jss_worksheet tbody tr').length });
+      note('convert-undone');
+      button.click(); await sleep(300);
+      button2('Convert').click(); await sleep(1200);
+      [...dialog.querySelectorAll('button')].find(b => /^Update/.test(b.textContent.trim()))?.click();
+      await waitPopupGone(); await sleep(config.settleMs);
+      const grid = Array.from({ length: 4 }, () => Array.from({ length: 6 }, () => ''));
+      grid[0][0] = 'a1'; grid[3][5] = 'z9'; grid[1][2] = 'mid';
+      models.set(uid, { label: 'convert to plate', grid, plate: true });
+      const stored = tableEl(uid);
+      if (!stored || stored.getAttribute('data-spreadsheet-style') !== 'well-plate') { dataLoss.push({ context, where: 'stored table', problem: 'after Update the table is not a well plate', style: stored?.getAttribute('data-spreadsheet-style') }); return; }
+      const cell = (r, c) => stored.rows[r + 1]?.cells[c + 1];
+      if (cell(0, 0)?.textContent.trim() !== 'a1' || cell(3, 5)?.textContent.trim() !== 'z9' || cell(1, 2)?.textContent.trim() !== 'mid') dataLoss.push({ context, where: 'stored table', problem: 'values are not at the same row and column in the plate' });
+      if (!/255,\s*0,\s*0|#ff0000/i.test(cell(1, 2)?.style.backgroundColor || '')) dataLoss.push({ context, where: 'stored table', problem: 'the cell fill did not survive converting' });
+      await plateCheck(uid, 'convert-to-plate');
+      await save();
+      await verify('convert-to-plate: saved', true);
     },
     // The editor's Find and replace marks its matches in the stored table, hidden behind the grid: the grid cells that hold a match
     // must be marked too (the current one stronger), and the marks must go when the search is closed.

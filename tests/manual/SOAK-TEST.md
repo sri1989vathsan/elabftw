@@ -115,7 +115,7 @@ popup-write-mismatch, recovery-copy), and `samples` (one per step: time, memory,
 - Menu elements left in the page may not be more than the number of grids plus 2.
 - Steps that ran while the page was hidden are not counted.
 
-## 4. The scenarios (27, each is a way of working)
+## 4. The scenarios (28, each is a way of working)
 
 Default order. The year is 2026; the date is when the scenario was added (from the history of the script).
 
@@ -148,7 +148,8 @@ Default order. The year is 2026; the date is when the scenario was added (from t
 | 25 | `drag-select` | 25 Oct | dragging over cells row by row: the selection follows, the fill handle lets go of the pointer meanwhile and comes back; the last cell is the far corner | selection by dragging |
 | 26 | `formulas-and-structure` | 25 Oct | a 7x7 table with formulas (`=A1+1`, `=A1+B1`, `=SUM(A1:B1)`, `=A1*2`, `=A2*2`); 14 rounds of inserts, multi-deletes and typing | a formula cell never loses its formula; rewritten references accepted |
 | 26b | `html-tool-bridge-read` | 25 Nov | a 6x5 table with numbers, text and a formula in the editor; the HTML tools bridge (tool "Bridge check driver", installed by `html-tool-bridge-check.js`) is asked for `get-entry` after the fill and after each of three row/column inserts or deletes | the tool getting a different table than the editor holds, a formula given as `=...` instead of its result, the text not being the editor's, or the asking changing the editor; skipped when the driver tool is not installed |
-| 27 | `mixed` | 15 Oct (steps added 24 and 25 Oct) | three tables, then a random session (see below), 30 rounds | chaos: any order of steps |
+| 27 | `convert-to-plate` | 25 Nov | a 5x7 sheet with three values and a red cell: the popup's Convert to well plate offers the 24-well plate, warns when a smaller one is picked, Undo conversion brings the sheet back, Update stores a well plate with every value at the same row and column and the fill; saved | converting a sheet to a plate losing, moving or recolouring cells; the stored table not being a plate. Also run alone by `convert-to-plate-check.js` (adds a reload and a print-to-PDF check) |
+| 28 | `mixed` | 15 Oct (steps added 24 and 25 Oct) | three tables, then a random session (see below), 30 rounds | chaos: any order of steps |
 
 ## 5. The mixed session
 
@@ -194,8 +195,9 @@ From the history of the script (newest first, grouped).
   frame's own document overflows; the scroll check watches the editor settle and names the table that changes; the after-reload check no longer
   reads a plate as a grid; plate and popup-Enter checks brought up to date; per-row heights reported in growth checks, with a saved-height dump;
   "Enter must never add a row, a second Enter in the last row stays".
-- 25 Nov: `html-tool-bridge-read` (the tables a tool gets from `get-entry` equal the editor's); `node tests/manual/html-tool-bridge-check.js [base-url]` runs the whole bridge check.
 - 9 Nov: `colour-live`.
+- 25 Nov: `html-tool-bridge-read` (the tables a tool gets from `get-entry` equal the editor's); `node tests/manual/html-tool-bridge-check.js [base-url]` runs the whole bridge check.
+- 25 Nov: `convert-to-plate` (Convert to well plate in the spreadsheet popup); `node tests/manual/convert-to-plate-check.js [base-url]` runs it alone with a reload and a PDF check.
 - 4 Nov: Enter while editing is expected to move to the next row, as since 27 October.
 
 **Late October**
