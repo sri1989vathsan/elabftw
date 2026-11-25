@@ -6310,6 +6310,44 @@ body.side-panel-resizing * {
   padding: 0.1rem 0.45rem;
 }
 
+.html-tool-insert-bar {
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--chrome-muted);
+  color: var(--chrome-fg);
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.5rem 0.75rem;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.html-tool-insert-item {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+
+  .html-tool-insert-label {
+    color: var(--chrome-fg);
+    flex: 1 1 12rem;
+    font-size: 0.85rem;
+  }
+
+  .html-tool-insert-button {
+    background-color: #2d6a3e;
+    border-color: #2d6a3e;
+    color: #fff;
+  }
+
+  .html-tool-insert-dismiss {
+    background-color: transparent;
+    border-color: var(--chrome-muted);
+    color: var(--chrome-fg);
+  }
+}
+
 .html-tool-card-hidden {
   border-style: dashed;
 

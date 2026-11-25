@@ -223,6 +223,7 @@ export default class HtmlToolsPanel extends SidePanel {
     const newWindow = document.getElementById('htmlToolNewWindow') as HTMLAnchorElement | null;
     const workspace = document.getElementById('htmlToolWorkspace');
     if (!iframe || !title || !newWindow || !workspace) return;
+    this.clearPendingInsertions();
     this.openToolId = tool.id;
     title.textContent = tool.name;
     iframe.title = tool.name;
@@ -233,7 +234,15 @@ export default class HtmlToolsPanel extends SidePanel {
     iframe.focus();
   }
 
+  /** What a tool offered to insert is dropped when that tool is closed, reloaded or replaced. */
+  private clearPendingInsertions(): void {
+    const bar = document.getElementById('htmlToolInsertBar');
+    bar?.replaceChildren();
+    if (bar) bar.hidden = true;
+  }
+
   private reloadOpenTool(): void {
+    this.clearPendingInsertions();
     const iframe = document.getElementById('htmlToolIframe') as HTMLIFrameElement | null;
     const src = iframe?.getAttribute('src');
     if (iframe && src) iframe.src = src;
@@ -255,6 +264,7 @@ export default class HtmlToolsPanel extends SidePanel {
   private closeWorkspace(): void {
     const iframe = document.getElementById('htmlToolIframe') as HTMLIFrameElement | null;
     const workspace = document.getElementById('htmlToolWorkspace');
+    this.clearPendingInsertions();
     this.openToolId = null;
     if (iframe) iframe.removeAttribute('src');
     workspace?.classList.remove('html-tool-workspace-maximized');
