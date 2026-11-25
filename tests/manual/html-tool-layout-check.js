@@ -10,7 +10,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { startChrome, sleep } = require('./cdp-lib');
+const { startChrome, sleep, setHtmlToolsSwitch } = require('./cdp-lib');
 
 const root = path.join(__dirname, '..', '..');
 const args = process.argv.slice(2);
@@ -36,6 +36,8 @@ async function browserPart() {
   const placedRight = s => s.top !== null && Math.abs(s.left - s.editorLeft) <= 2 && Math.abs(s.width - s.editorWidth) <= 2 && (!s.docked || Math.abs(s.top - s.expectedTop) <= 2);
   try {
     await chrome.login(base, 'alice.tester@example.test', 'Zz-Test-Pass-4821!');
+    await chrome.nav(`${base}/experiments.php`);
+    await setHtmlToolsSwitch(chrome, true);   // the feature is off until a sysadmin turns it on
     await chrome.nav(`${base}/experiments.php`);
     const text = fs.readFileSync(path.join(root, 'tests/manual/html-tool-bridge-driver.html'), 'utf8');
     const up = await chrome.js(`const f = new FormData(); f.append('file', new File([${JSON.stringify(text)}], 'driver.html', { type: 'text/html' })); f.append('name', 'Layout check tool');

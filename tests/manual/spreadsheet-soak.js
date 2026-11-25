@@ -38,7 +38,7 @@
 async function spreadsheetSoak(options = {}) {
   const config = {
     seed: 1, sessions: 2, randomRounds: 30, settleMs: 900, quick: false, keepTables: false,
-    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
+    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'html-tool-switch', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
     ...options,
   };
   // The scenarios below the list above are added on lines of their own, so that parallel additions to the list merge cleanly.
@@ -4326,6 +4326,33 @@ async function spreadsheetSoak(options = {}) {
         await listedInPanel();
       }
       await verify('html-tool-bundled-disabled: final', true);
+    },
+    // The sysadmin's switch of the HTML tools feature: off, nothing is listed or served to anybody; on, the tools and their own enabled flags are back as they were.
+    async 'html-tool-switch'() {
+      const csrf = document.querySelector('meta[name=csrf-token]').content;
+      const setSwitch = on => fetch('api/v2/config', { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf }, body: JSON.stringify({ custom_html_tools_enabled: on ? '1' : '0' }) });
+      context = 'html-tool-switch';
+      const first = await fetch('api/v2/html_tools', { credentials: 'same-origin' });
+      if (first.status !== 200) { note('skipped-tools-off-or-not-sysadmin'); return; }
+      const before = await first.json();
+      const enabledTool = before.find(tool => Number(tool.enabled) === 1);
+      try {
+        await setSwitch(false);
+        const list = await fetch('api/v2/html_tools', { credentials: 'same-origin' });
+        if (list.status !== 404) dataLoss.push({ context, where: 'api', problem: `switched off, the tools list answers ${list.status}, not 404` });
+        if (enabledTool) {
+          const served = await fetch(enabledTool.launch_url, { credentials: 'same-origin' });
+          if (served.status !== 404) dataLoss.push({ context, where: 'route', problem: `switched off, a tool is still served (${served.status})` });
+        }
+        await setSwitch(true);
+        const after = await fetch('api/v2/html_tools', { credentials: 'same-origin' }).then(r => r.json()).catch(() => []);
+        const same = after.length === before.length && after.every(tool => (before.find(b => b.id === tool.id) || {}).enabled === tool.enabled);
+        if (!same) dataLoss.push({ context, where: 'api', problem: 'after switching off and on, the tools or their enabled flags are not what they were' });
+        if (enabledTool && (await fetch(enabledTool.launch_url, { credentials: 'same-origin' })).status !== 200) dataLoss.push({ context, where: 'route', problem: 'switched on again, an enabled tool is not served' });
+      } finally {
+        await setSwitch(true);
+      }
+      await verify('html-tool-switch: final', true);
     },
     async 'formulas-and-structure'() {
       const uid = await createTable('formula table', { rows: 7, cols: 7 });

@@ -77,4 +77,9 @@ async function attachFrame(port, pattern, timeoutMs = 60000) {
   };
 }
 
-module.exports = { startChrome, sleep, attachFrame };
+/** The sysadmin's switch of the HTML tools feature (config custom_html_tools_enabled, off on a fresh install): the checks that need the tools turn it on first. */
+async function setHtmlToolsSwitch(c, on) {
+  return c.js(`const r = await fetch('/api/v2/config', { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify({ custom_html_tools_enabled: ${on ? "'1'" : "'0'"} }) }); return r.status`);
+}
+
+module.exports = { startChrome, sleep, attachFrame, setHtmlToolsSwitch };

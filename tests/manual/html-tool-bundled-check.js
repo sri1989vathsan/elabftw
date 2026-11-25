@@ -13,7 +13,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { startChrome, sleep, attachFrame } = require('./cdp-lib');
+const { startChrome, sleep, attachFrame, setHtmlToolsSwitch } = require('./cdp-lib');
 
 const root = path.join(__dirname, '..', '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -42,6 +42,8 @@ async function browserPart() {
   try {
     await admin.login(base, 'alice.tester@example.test', 'Zz-Test-Pass-4821!');
     await user.login(base, 'bob.tester@example.test', 'Zz-Test-Pass-4821!');
+    await admin.nav(`${base}/experiments.php`);
+    await setHtmlToolsSwitch(admin, true);   // the feature is off until a sysadmin turns it on
     await admin.nav(`${base}/experiments.php`);
     await user.nav(`${base}/experiments.php`);
     const list = await api(admin, 'GET', 'html_tools');

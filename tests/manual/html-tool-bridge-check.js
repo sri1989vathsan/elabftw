@@ -20,7 +20,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { startChrome, sleep, attachFrame } = require('./cdp-lib');
+const { startChrome, sleep, attachFrame, setHtmlToolsSwitch } = require('./cdp-lib');
 
 const root = path.join(__dirname, '..', '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -72,6 +72,8 @@ async function browserPart() {
   const refused = (reply, code) => !!reply && reply !== 'timeout' && reply.ok === false && reply.error && reply.error.code === code;
   try {
     await chrome.login(base, 'alice.tester@example.test', 'Zz-Test-Pass-4821!');
+    await chrome.nav(`${base}/experiments.php`);
+    await setHtmlToolsSwitch(chrome, true);   // the feature is off until a sysadmin turns it on
     await chrome.nav(`${base}/experiments.php`);
     const driver = await install('tests/manual/html-tool-bridge-driver.html', 'Bridge check driver');
     check('B1 the driver tool was installed through the registry (needs a sysadmin account)', driver.id > 0, `status ${driver.status}`);
