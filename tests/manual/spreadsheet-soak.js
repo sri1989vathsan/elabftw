@@ -49,6 +49,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'plate-popup-narrow');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'row-resize-selected');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'fill-handle-values');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'cell-editor-idle');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -3951,6 +3952,22 @@ async function spreadsheetSoak(options = {}) {
         note('fill-handle-formula');
         api.removeTable(formulaUid); models.delete(formulaUid);
       }
+    },
+    // The cell editor must stay open while the person pauses after typing (a report: it closed by itself a couple of seconds after a double
+    // click to type; not reproduced with real mouse and key events in headless Chrome, see cell-editor-stays-open-check.js). A cell is typed
+    // into and left open: after 6 s of nothing the editor must still be open and hold the text; Enter then saves it.
+    async 'cell-editor-idle'() {
+      const uid = await createTable('cell editor idle', { rows: 5, cols: 4 });
+      if (!uid) return;
+      await live(uid);
+      if (!(await typeDirect(uid, 2, 1, 'idle text', null))) return;
+      await sleep(6000);
+      const box = visibleRescue();
+      if (!box) dataLoss.push({ context, table: 'cell editor idle', problem: 'cell-editor-idle: the cell editor closed by itself during a 6 s pause after typing' });
+      else if (box.value !== 'idle text') dataLoss.push({ context, table: 'cell editor idle', problem: `cell-editor-idle: the editor holds "${box.value}" after the pause, expected "idle text"` });
+      if (box) { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await frames(2); await sleep(300); }
+      note('cell-editor-idle');
+      await verify('cell-editor-idle: final', true);
     },
     // Dragging over cells: the selection follows, the fill handle lets go of the pointer meanwhile and comes back.
     async 'drag-select'() {
