@@ -12262,6 +12262,7 @@ button.wp-legend-item {
 }
 
 .inline-spreadsheet-dialog.wp-dialog {
+  container: wp-popup / inline-size;
   min-height: 0;
   resize: none;
   width: min(94vw, 1000px);
@@ -12278,11 +12279,23 @@ button.wp-legend-item {
   padding: 0.75rem 0.9rem;
 }
 
-@media (max-width: 760px) {
+// Narrow popup (the popup's own width, not the window's): the plate on top at full width, the settings below, one vertical scroll.
+@container wp-popup (max-width: 700px) {
   .wp-dialog-body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .wp-dialog-plate {
+    overflow-x: auto;
+    overflow-y: visible;
+  }
+
+  .wp-dialog-side {
+    overflow-y: visible;
   }
 }
 

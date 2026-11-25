@@ -46,6 +46,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'resize-through-popup');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'wheel-over-sheet');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'wheel-over-sheet');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'plate-popup-narrow');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -3732,6 +3733,60 @@ async function spreadsheetSoak(options = {}) {
       if (marked().length > 0) dataLoss.push({ context, table: models.get(uid)?.label, problem: `the marks stayed in the grid after the search was closed (${marked().join(' ')})` });
       note('find-in-grid');
       await verify('find-in-grid: values unchanged', true);
+    },
+    // The plate popup scales the plate to its column and stacks the settings under it when the popup is narrow (below 700 px): for a
+    // 6-, 24-, 96- and 384-well plate at popup widths 1200, 800, 600 and 420 px the whole plate is visible without sideways scrolling, wells
+    // are at least 10 px, the layout is stacked at 700 px and below (side by side above), and dragging A1 to B3 selects exactly 6 wells.
+    // Also run with real window widths by plate-popup-narrow-check.js.
+    async 'plate-popup-narrow'() {
+      for (const wells of [6, 24, 96, 384]) {
+        const uid = await createTable(`${wells}-well plate (narrow popup)`, { plate: wells });
+        if (!uid) continue;
+        const root = await live(uid);
+        const button = root && root.querySelector('.elabftw-spreadsheet-readonly-open-editor');
+        if (!button) { fail(`plate-popup-narrow: ${wells}-well plate has no open-editor button`); continue; }
+        button.click();
+        let dialog = null;
+        for (let i = 0; i < 60 && !(dialog = document.querySelector('.wp-dialog')); i++) await sleep(50);
+        if (!dialog) { fail(`plate-popup-narrow: the ${wells}-well plate popup did not open`); continue; }
+        try {
+          // options.plateWidths = [0] keeps the popup's natural width (for a real narrow window, see plate-popup-narrow-check.js)
+          for (const width of options.plateWidths || [1200, 800, 600, 420]) {
+            if (width) { dialog.style.width = `${width}px`; dialog.style.maxWidth = 'none'; }
+            await sleep(450);
+            const left = dialog.querySelector('.wp-dialog-plate'); const side = dialog.querySelector('.wp-dialog-side'); const body = dialog.querySelector('.wp-dialog-body');
+            const wellsEls = [...dialog.querySelectorAll('.wp-grid .wp-well')];
+            const lb = left.getBoundingClientRect(); const sb = side.getBoundingClientRect();
+            const dw = Math.round(dialog.getBoundingClientRect().width);
+            const where = `plate-popup-narrow: ${wells}-well plate at popup width ${dw}`;
+            const minWell = Math.min(...wellsEls.map(w => w.getBoundingClientRect().width));
+            const lastBox = wellsEls[wellsEls.length - 1].getBoundingClientRect();
+            if (left.scrollWidth > left.clientWidth + 1) dataLoss.push({ context, table: 'plate popup', problem: `${where}: the plate scrolls sideways (${left.scrollWidth} > ${left.clientWidth})` });
+            if (body.scrollWidth > body.clientWidth + 1) dataLoss.push({ context, table: 'plate popup', problem: `${where}: the popup body scrolls sideways` });
+            if (lastBox.right > lb.right + 1) dataLoss.push({ context, table: 'plate popup', problem: `${where}: the last well ends at ${Math.round(lastBox.right)}, the plate column at ${Math.round(lb.right)}` });
+            if (minWell < 10 - 0.5) dataLoss.push({ context, table: 'plate popup', problem: `${where}: wells are ${minWell}px, below the 10 px minimum` });
+            const stacked = sb.top >= lb.bottom - 1 && Math.abs(sb.left - lb.left) < 2 && sb.width > lb.width * 0.9;
+            if (dw <= 700 && !stacked) dataLoss.push({ context, table: 'plate popup', problem: `${where}: not stacked (plate ${Math.round(lb.width)} wide, settings at ${Math.round(sb.left)},${Math.round(sb.top)})` });
+            if (dw > 700 && (stacked || sb.left < lb.right - 1)) dataLoss.push({ context, table: 'plate popup', problem: `${where}: not side by side (settings at ${Math.round(sb.left)},${Math.round(sb.top)})` });
+            // drag A1 to B3
+            const at = (r, c) => dialog.querySelector(`.wp-grid .wp-well[data-row="${r}"][data-col="${c}"]`);
+            const from = at(0, 0); const fr = from.getBoundingClientRect();
+            from.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window, clientX: fr.x + fr.width / 2, clientY: fr.y + fr.height / 2, button: 0, buttons: 1 }));
+            for (const [r, c] of [[0, 1], [0, 2], [1, 2]]) {
+              const el = at(r, c); const b = el.getBoundingClientRect();
+              el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, cancelable: true, view: window, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, buttons: 1 }));
+            }
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, view: window }));
+            await sleep(100);
+            const picked = [...dialog.querySelectorAll('.wp-grid .wp-well.is-selected')].map(w => `${w.dataset.row},${w.dataset.col}`).sort().join(' ');
+            if (picked !== '0,0 0,1 0,2 1,0 1,1 1,2') dataLoss.push({ context, table: 'plate popup', problem: `${where}: dragging A1 to B3 selected [${picked}]` });
+            note('plate-popup-narrow');
+          }
+        } finally {
+          [...dialog.querySelectorAll('button')].find(b => /^Cancel/.test(b.textContent.trim()))?.click();
+          for (let i = 0; i < 60 && document.querySelector('.wp-dialog'); i++) await sleep(50);
+        }
+      }
     },
     // Dragging over cells: the selection follows, the fill handle lets go of the pointer meanwhile and comes back.
     async 'drag-select'() {
