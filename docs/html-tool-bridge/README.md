@@ -3,7 +3,8 @@
 The HTML tools of this fork (the side panel with the toolbox icon, installed by a sysadmin as one `.html` file or a `.zip`) run in a
 sandboxed frame: they cannot read the page or the session. A tool can still hand a result to the experiment being edited by posting a
 message to the page around it. eLabFTW (`src/ts/html-tool-bridge.ts`) accepts messages only from the tool frame, rebuilds what they
-carry (plain strings, colours checked) and inserts it at the cursor as one undo step. Nothing is inserted when no entry is being edited. (The same bridge also reads the entry and saves results back; see below.)
+carry (plain strings, colours checked) and **offers** it in a bar above the tool: *The tool has a table ready* with **Insert at cursor** and **Dismiss**. Nothing is written into the text until the user presses Insert at
+cursor (edit page only; what a tool offered is dropped when the tool is closed or reloaded), so a tool can never change the entry silently, whatever it sends and whenever. Nothing is inserted when no entry is being edited. (The same bridge also reads the entry and saves results back; see below.)
 
 ```js
 // inside the tool
@@ -24,8 +25,7 @@ inside eLabFTW: **Plate → eLabFTW** (the plate map as a well plate, one colour
 plate table), **Master mix → eLabFTW** (the master-mix volumes as a table) and **Protocol → eLabFTW** (the protocol text). The other tools
 need the same small block (look for `eLabFTW BRIDGE` in the file) and one button per result.
 
-Install a tool: Administration, HTML tools (sysadmin), upload the file. Open it from the toolbox icon on any page; on an edit page the
-buttons insert into the main text.
+Install a tool: Administration, HTML tools (sysadmin), upload the file. Open it from the toolbox icon on the edit page of an entry; the tool's buttons put what they send into the bar above the tool, and Insert at cursor puts it into the main text.
 
 ## Reading the entry and saving a result back (two-way)
 
@@ -83,6 +83,51 @@ elabftw.getEntry(['tables', 'extra_fields']).then(entry => {
 **Example tool:** `entry-example.html` ("Entry reader"): *Read entry* shows the title, word count, number of tables, the numbers found in the tables and the extra-field names; *Save result to
 entry* saves `entry-reader-result.json` (a new version each time) and, when the entry has a text extra field named `Reader result`, fills it. Install it like any tool (Administration, HTML tools).
 `tests/manual/html-tool-bridge-check.js` installs it, clicks through it and checks every message above (and that it fails when the bridge is broken: `--broken`).
+
+## Where the tools show, and your own list
+
+The HTML tools exist **only on the edit page of an entry** (an experiment, a resource or a template opened with Edit): the toolbox icon in the side rail, the tools panel, the
+tool workspace and the **HTML tools** button of the editor toolbar are not on the view page, the lists, the dashboard or any page without an entry in edit mode
+(`base.html`, `head.html`: the flag and `mode=edit` with an `id`). A tool opened in a new window has no page around it and no entry.
+
+Each user keeps a list of their own, stored on the account (`custom_html_tool_user_prefs`, migration 159; `PATCH api/v2/html_tools/ID` with `{ bookmarked: 0|1 }` and/or `{ hidden: 0|1 }`, allowed for every
+user and only for enabled tools; anything else in that PATCH, such as the name or `enabled`, needs a sysadmin):
+
+- **Bookmark** (star button on a tool card): bookmarked tools are listed first, under a **Bookmarked** group, in the panel and in the editor's HTML tools menu (marked with a star).
+- **Hide** (eye button): a hidden tool leaves your panel list and your editor menu. **Manage: show N hidden tools** at the bottom of the panel (also **Manage tools** in the editor menu) lists them under
+  **Hidden**, where the eye button brings a tool back.
+- Both are only for you. A tool the sysadmin switched off (Administration, HTML tools) is never listed to anybody else and a star or hide of it is refused; enabling and disabling stays global.
+
+## Protocols: structure instead of monospace text
+
+`insert-protocol` puts a whole protocol into the text as structure: `{ elabftw: 1, type: 'insert-protocol', sections: [ ...blocks ] }`, at the cursor (Ctrl+Z steps back through it, one step per table; `src/ts/protocol-text.ts` validates, `src/ts/html-tool-protocol.ts` inserts).
+
+| block | fields | in the entry |
+|---|---|---|
+| `title` | `text`, `meta?: string[]` | a large heading and a line per `meta` (for example `Date: ...   Lab: ...`) |
+| `heading` | `text`, `level?` (2 to 4, default 3) | a heading |
+| `text` | `text` (blank line = new paragraph) | paragraphs |
+| `keyvalue` | `columns?` (default `Name`, `Value`), `rows: [key, value][]`, `caption?` | a two-column spreadsheet (the reaction setup) |
+| `step` | `number`, `text`, `lines?: string[]` | a numbered list item that starts at `number` (Step 4 is "4.") |
+| `table` | `caption?`, `columns`, `rows` | a spreadsheet with a header row (component lists, an "Eppendorf A" block with its total) |
+| `plate` | the fields of `insert-plate` (`plateSize`, `wells`, `groups`, `table`, `caption`) | a well plate with a colour per group and its legend |
+
+At most 200 blocks; the strings, tables and plates keep the limits of `insert-table` and `insert-plate`; unknown blocks are dropped, and a message with nothing usable inserts nothing.
+`qpcr.html` sends its protocol this way (look for `protocolSections`): title, setup table, steps 1 to 5 with the component table and one table per Eppendorf, and the plate map as a 96-well plate
+with one colour per gene (letter in each well), the NTC wells grey and the key line under it.
+
+**Tidy pasted protocol.** Plain text that clearly is a protocol in the layout the qPCR builder used to send (a banner of `═` lines with a title and a date line, titles underlined with `─`, a list of `Key   value` lines,
+`Step N —` lines, a table of text columns under a `──  ──` rule, `Name: title` blocks with indented item lines, a plate map with a row of column numbers, letter rows and a `Key:` line) is converted to the same blocks
+in three places: an `insert-text` message, a plain-text **paste** into the editor, and **Tidy pasted protocol** in the HTML tools menu (for the selected text). Every word and number is kept. When the text is not clearly
+a protocol (no banner and fewer than two titled sections, or nothing beyond titles) nothing is converted: the paste or `insert-text` goes through as plain text, and the menu item says so. The converter is
+`protocolFromText()` in `src/ts/protocol-text.ts`, checked by `tests/manual/html-tool-protocol-check.js` on `tests/manual/fixtures/qpcr-protocol-sample.txt`.
+
+## Bundled tools (installed switched off)
+
+`src/html-tools-bundled/` holds tools that ship with the fork: the qPCR protocol builder (`qpcr.html`) and the Entry reader example (`entry-example.html`; the files in this folder are the same, a check compares them). The first time a sysadmin opens the
+tools list (Administration, HTML tools, or the panel) they are installed once into the registry, **switched off** (migration 160 keeps the list of what was installed, so a tool a sysadmin deletes is not brought back; nothing is hand-applied: a fresh clone and build seeds them). A sysadmin can
+**download the HTML** of any tool in Administration, HTML tools (the arrow button; for a tool that is off it is the only way to open it, as a file, never run) and reads it before ticking Enabled. A tool that is off does not exist for anybody else: it is not listed, cannot be
+starred or opened, and its address answers 404. `extras/*.html` are not tools of their own (they are the button blocks that `add-bridge.py` appends to the tools they belong to), so they are not bundled.
 
 ## The other tools: the pick bridge
 
