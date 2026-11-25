@@ -36,7 +36,7 @@ check('S6 the admin list has a download button', /html-tool-download/.test(read(
 async function browserPart() {
   const admin = await startChrome(1300, 900);
   const user = await startChrome(1300, 900);
-  const api = (c, method, url, body) => c.js(`const r = await fetch('/api/v2/${url}', { method: '${method}', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content }, body: ${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'} }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) { /* no body */ } return { status: r.status, json: j };`);
+  const api = (c, method, url, body) => c.js(`const r = await fetch('/api/v2/${url}', { method: '${method}', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content }, body: ${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'} }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) { /* no body */ } return { status: r.status, loc: r.headers.get('Location'), json: j };`);
   const fetchAsset = (c, url) => c.js(`const r = await fetch(${JSON.stringify(url)}, { credentials: 'same-origin' }); const t = await r.text(); return { status: r.status, disposition: r.headers.get('Content-Disposition'), type: r.headers.get('Content-Type'), text: t };`);
   let ids = [];
   try {
