@@ -6342,8 +6342,13 @@ body.side-panel-resizing * {
   padding: 0.1rem 0.45rem;
 }
 
+.html-tool-card-hidden {
+  opacity: 0.6;
+}
+
 .html-tool-card-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.4rem;
 
   .btn-outline-secondary {

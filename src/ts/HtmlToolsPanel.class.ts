@@ -5,7 +5,7 @@
 import { ApiC } from './api';
 import SidePanel from './SidePanel.class';
 import { listenForHtmlToolMessages } from './html-tool-bridge';
-import { OPEN_HTML_TOOL_EVENT } from './custom-editor/HtmlToolsExtension';
+import { MANAGE_HTML_TOOLS_EVENT, OPEN_HTML_TOOL_EVENT } from './custom-editor/HtmlToolsExtension';
 
 interface HtmlTool {
   id: number;
@@ -14,6 +14,8 @@ interface HtmlTool {
   enabled: number | boolean;
   version: string;
   launch_url: string;
+  bookmarked?: number | boolean;
+  hidden?: number | boolean;
 }
 
 export default class HtmlToolsPanel extends SidePanel {
@@ -24,6 +26,7 @@ export default class HtmlToolsPanel extends SidePanel {
   private loaded = false;
   private loading = false;
   private openToolId: number | null = null;
+  private showHidden = false;
 
   constructor() {
     super('html-tools');
@@ -39,6 +42,13 @@ export default class HtmlToolsPanel extends SidePanel {
     // the editor's HTML tools toolbar button asks for a tool by id
     window.addEventListener(OPEN_HTML_TOOL_EVENT, event => {
       void this.openToolById((event as CustomEvent<{ id: number }>).detail.id);
+    });
+    // the editor's HTML tools menu offers "Manage tools": open this panel with the hidden tools shown so they can be brought back
+    window.addEventListener(MANAGE_HTML_TOOLS_EVENT, () => {
+      this.showHidden = true;
+      const panel = document.getElementById('htmlToolsPanel');
+      if (panel?.hasAttribute('hidden')) document.getElementById('htmlToolsPanelOpener')?.click();
+      if (this.loaded) this.render();
     });
     this.initializeWorkspaceResizer();
     // a tool can send a plate, a table or text to the main text being edited
@@ -77,17 +87,63 @@ export default class HtmlToolsPanel extends SidePanel {
     if (!list) return;
     const query = (document.getElementById('htmlToolsSearch') as HTMLInputElement | null)?.value
       .trim().toLocaleLowerCase() ?? '';
-    const tools = this.tools.filter(tool => (
+    const matching = this.tools.filter(tool => (
       `${tool.name} ${tool.description} ${tool.version}`.toLocaleLowerCase().includes(query)
     ));
-    list.replaceChildren(...tools.map(tool => this.createToolCard(tool)));
-    if (tools.length === 0) {
+    const visible = matching.filter(tool => !Number(tool.hidden));
+    const hidden = matching.filter(tool => Number(tool.hidden));
+    const bookmarked = visible.filter(tool => Number(tool.bookmarked));
+    const others = visible.filter(tool => !Number(tool.bookmarked));
+    const heading = (text: string, icon: string): HTMLElement => {
+      const element = document.createElement('h5');
+      element.className = 'html-tool-group-title small text-uppercase color-medium mt-3 mb-1';
+      element.innerHTML = `<i class="fas ${icon} fa-fw mr-1" aria-hidden="true"></i>`;
+      element.append(text);
+      return element;
+    };
+    const nodes: HTMLElement[] = [];
+    if (bookmarked.length > 0) {
+      nodes.push(heading('Bookmarked', 'fa-star'), ...bookmarked.map(tool => this.createToolCard(tool)));
+    }
+    if (others.length > 0) {
+      if (bookmarked.length > 0) nodes.push(heading('Tools', 'fa-cubes'));
+      nodes.push(...others.map(tool => this.createToolCard(tool)));
+    }
+    // hidden tools stay out of the lists (and the editor menu) until shown here, where they can be brought back
+    if (this.showHidden && hidden.length > 0) {
+      nodes.push(heading('Hidden', 'fa-eye-slash'), ...hidden.map(tool => this.createToolCard(tool)));
+    }
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.id = 'htmlToolsShowHidden';
+    toggle.className = 'btn btn-link btn-sm p-0 mt-3 d-block';
+    const hiddenCount = this.tools.filter(tool => Number(tool.hidden)).length;
+    toggle.textContent = this.showHidden ? 'Hide the hidden tools again' : `Manage: show ${hiddenCount} hidden tool${hiddenCount === 1 ? '' : 's'}`;
+    toggle.addEventListener('click', () => {
+      this.showHidden = !this.showHidden;
+      this.render();
+    });
+    if (hiddenCount > 0 || this.showHidden) nodes.push(toggle);
+    list.replaceChildren(...nodes);
+    const shown = visible.length + (this.showHidden ? hidden.length : 0);
+    if (shown === 0) {
       this.setStatus(this.tools.length === 0
         ? 'No HTML tools have been installed by a sysadmin yet.'
-        : 'No tools match your search.');
+        : (matching.length === 0 ? 'No tools match your search.' : 'All tools are hidden.'));
       return;
     }
-    this.setStatus(`${tools.length} tool${tools.length === 1 ? '' : 's'} available.`);
+    this.setStatus(`${visible.length} tool${visible.length === 1 ? '' : 's'} available.`);
+  }
+
+  /** Star or hide a tool for this user only (stored on the account); the sysadmin's enabled switch is not touched. */
+  private async setPreference(tool: HtmlTool, key: 'bookmarked' | 'hidden', value: boolean): Promise<void> {
+    try {
+      await ApiC.patch(`html_tools/${tool.id}`, { [key]: value ? 1 : 0, notifOnSaved: 0 });
+      tool[key] = value ? 1 : 0;
+      this.render();
+    } catch (error) {
+      this.setStatus(error instanceof Error ? error.message : 'Could not save your choice.');
+    }
   }
 
   private createToolCard(tool: HtmlTool): HTMLElement {
@@ -133,7 +189,23 @@ export default class HtmlToolsPanel extends SidePanel {
     newWindow.title = 'Open in a new window';
     newWindow.setAttribute('aria-label', `Open ${tool.name} in a new window`);
     newWindow.innerHTML = '<i class="fas fa-up-right-from-square fa-fw"></i>';
-    actions.append(open, newWindow);
+    const star = document.createElement('button');
+    star.type = 'button';
+    star.className = `btn btn-sm html-tool-bookmark ${Number(tool.bookmarked) ? 'btn-warning' : 'btn-outline-secondary'}`;
+    star.title = Number(tool.bookmarked) ? 'Remove the bookmark' : 'Bookmark: list this tool first';
+    star.setAttribute('aria-label', `${Number(tool.bookmarked) ? 'Remove the bookmark of' : 'Bookmark'} ${tool.name}`);
+    star.setAttribute('aria-pressed', String(Boolean(Number(tool.bookmarked))));
+    star.innerHTML = '<i class="fas fa-star fa-fw"></i>';
+    star.addEventListener('click', () => void this.setPreference(tool, 'bookmarked', !Number(tool.bookmarked)));
+    const hide = document.createElement('button');
+    hide.type = 'button';
+    hide.className = 'btn btn-outline-secondary btn-sm html-tool-hide';
+    hide.title = Number(tool.hidden) ? 'Show this tool in my lists again' : 'Hide this tool from my lists';
+    hide.setAttribute('aria-label', `${Number(tool.hidden) ? 'Show' : 'Hide'} ${tool.name}`);
+    hide.innerHTML = `<i class="fas ${Number(tool.hidden) ? 'fa-eye' : 'fa-eye-slash'} fa-fw"></i>`;
+    hide.addEventListener('click', () => void this.setPreference(tool, 'hidden', !Number(tool.hidden)));
+    actions.append(open, newWindow, star, hide);
+    if (Number(tool.hidden)) card.classList.add('html-tool-card-hidden');
     body.append(actions);
     card.append(icon, body);
     return card;

@@ -10,9 +10,12 @@ interface InstalledTool {
   name: string;
   description: string;
   enabled: number | boolean;
+  bookmarked?: number | boolean;
+  hidden?: number | boolean;
 }
 
 export const OPEN_HTML_TOOL_EVENT = 'open-html-tool';
+export const MANAGE_HTML_TOOLS_EVENT = 'manage-html-tools';
 
 export function registerHtmlToolsExtension(editor: Editor): void {
   editor.ui.registry.addIcon(
@@ -24,14 +27,22 @@ export function registerHtmlToolsExtension(editor: Editor): void {
     tooltip: 'HTML tools: open a tool beside the text and insert its results',
     fetch: callback => {
       ApiC.getJson<InstalledTool[]>('html_tools').then(all => {
-        const tools = all.filter(tool => Number(tool.enabled) === 1);
-        callback(tools.length === 0
-          ? [{ type: 'menuitem', text: 'No HTML tools installed yet', enabled: false }]
-          : tools.map(tool => ({
-            type: 'menuitem' as const,
-            text: tool.name,
-            onAction: () => window.dispatchEvent(new CustomEvent(OPEN_HTML_TOOL_EVENT, { detail: { id: tool.id } })),
-          })));
+        // enabled by the sysadmin (global) and not hidden by this user; the user's bookmarked tools come first
+        const tools = all.filter(tool => Number(tool.enabled) === 1 && !Number(tool.hidden))
+          .sort((first, second) => Number(Boolean(Number(second.bookmarked))) - Number(Boolean(Number(first.bookmarked))));
+        const items = tools.map(tool => ({
+          type: 'menuitem' as const,
+          text: Number(tool.bookmarked) ? `★ ${tool.name}` : tool.name,
+          onAction: () => window.dispatchEvent(new CustomEvent(OPEN_HTML_TOOL_EVENT, { detail: { id: tool.id } })),
+        }));
+        const manage = {
+          type: 'menuitem' as const,
+          text: 'Manage tools (bookmark, hide)…',
+          onAction: () => window.dispatchEvent(new CustomEvent(MANAGE_HTML_TOOLS_EVENT)),
+        };
+        callback(items.length === 0
+          ? [{ type: 'menuitem', text: 'No HTML tools to show', enabled: false }, manage]
+          : [...items, manage]);
       }).catch(() => callback([{ type: 'menuitem', text: 'Could not load the tools', enabled: false }]));
     },
   });
