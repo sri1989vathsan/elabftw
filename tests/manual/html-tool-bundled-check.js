@@ -1,0 +1,152 @@
+/**
+ * Check of the bundled HTML tools (src/html-tools-bundled/): installed once, switched OFF, readable by a sysadmin before enabling, invisible to everybody else.
+ *
+ *   node tests/manual/html-tool-bundled-check.js [base-url] [--static] [--broken]
+ *     --static  only the source checks (files, migration, controller rules)
+ *     --broken  self-test: runs the browser part with a tool switched ON from the start by the check itself (what a broken installer would
+ *               leave) and exits 0 only if the check then FAILS
+ *
+ * Browser part (needs alice.tester as sysadmin and bob.tester as a plain user, like html-tool-bridge-check.js): the sysadmin's list holds the bundled tools,
+ * both off; the other user's list, a direct read, the tool's address and a star or hide of it all answer as if it did not exist; the sysadmin can
+ * download the HTML (an attachment, byte for byte the bundled file, never run) while it is off; after the sysadmin enables it the other user sees it and
+ * it runs inline; after disabling it is gone for the other user again. The check leaves every bundled tool switched off.
+ */
+const fs = require('fs');
+const path = require('path');
+const { startChrome, sleep, attachFrame } = require('./cdp-lib');
+
+const root = path.join(__dirname, '..', '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const args = process.argv.slice(2);
+const base = args.find(a => /^https?:/.test(a)) || 'http://localhost:8973';
+const broken = args.includes('--broken');
+const results = [];
+const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail: ok ? undefined : detail }); };
+
+const model = read('src/Models/HtmlTools.php');
+check('S1 qPCR is the documented file; the lentivirus and transfection tools carry the bridge and its protocol button', read('src/html-tools-bundled/qpcr.html') === read('docs/html-tool-bridge/qpcr.html') && ['lentivirus.html', 'transfection.html'].every(f => /eLabFTW BRIDGE \(pick\)/.test(read(`src/html-tools-bundled/${f}`)) && /Protocol → eLabFTW/.test(read(`src/html-tools-bundled/${f}`))), 'a bundled tool is out of date');
+check('S1b test-only tools are not shipped (the example, the pick block, the driver)', fs.readdirSync(path.join(root, 'src/html-tools-bundled')).sort().join() === 'lentivirus.html,qpcr.html,transfection.html', fs.readdirSync(path.join(root, 'src/html-tools-bundled')).join());
+check('S2 they are installed with enabled = 0 and once (claim row)', /VALUES \(:name, :description, :version, :entrypoint, 0, :uploadedBy\)/.test(model) && /INSERT IGNORE INTO custom_html_tool_bundled/.test(model), 'the installer changed');
+check('S3 only a sysadmin seeds, and a failure never breaks the list', /if \(!\$this->requester->isSysadmin\(\)\) \{\s*return;/.test(model) && /catch \(Throwable\) \{/.test(model), 'missing');
+check('S4 migration 160 exists and is registered', fs.existsSync(path.join(root, 'src/sql/custom/160_html_tool_bundled.sql')) && /'160_html_tool_bundled\.sql'/.test(read('src/Elabftw/CustomMigrationRunner.php')), 'missing');
+const controller = read('src/Controllers/HtmlToolController.php');
+check('S5 a disabled tool is 404 for a user and an attachment for a sysadmin', /\$download && !\$this->requester->isSysadmin\(\)/.test(controller) && /attachment; filename/.test(controller) && /'application\/octet-stream'/.test(controller), 'the controller rule changed');
+check('S6 the admin list has a download button', /html-tool-download/.test(read('src/ts/sysconfig.ts')), 'missing');
+
+async function browserPart() {
+  const admin = await startChrome(1300, 900);
+  const user = await startChrome(1300, 900);
+  const api = (c, method, url, body) => c.js(`const r = await fetch('/api/v2/${url}', { method: '${method}', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content }, body: ${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'} }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) { /* no body */ } return { status: r.status, json: j };`);
+  const fetchAsset = (c, url) => c.js(`const r = await fetch(${JSON.stringify(url)}, { credentials: 'same-origin' }); const t = await r.text(); return { status: r.status, disposition: r.headers.get('Content-Disposition'), type: r.headers.get('Content-Type'), text: t };`);
+  let ids = [];
+  try {
+    await admin.login(base, 'alice.tester@example.test', 'Zz-Test-Pass-4821!');
+    await user.login(base, 'bob.tester@example.test', 'Zz-Test-Pass-4821!');
+    await admin.nav(`${base}/experiments.php`);
+    await user.nav(`${base}/experiments.php`);
+    const list = await api(admin, 'GET', 'html_tools');
+    const bundled = (list.json || []).filter(t => /\(bundled/.test(t.name));
+    ids = bundled.map(t => t.id);
+    check('B1 the sysadmin\'s list holds the three bundled tools', bundled.length === 3 && ['qPCR', 'Lentivirus', 'Transfection'].every(n => bundled.some(t => t.name.includes(n))), JSON.stringify((list.json || []).map(t => t.name)));
+    if (broken && bundled[0]) await api(admin, 'PATCH', `html_tools/${bundled[0].id}`, { enabled: 1 });
+    const fresh = ((await api(admin, 'GET', 'html_tools')).json || []).filter(t => /\(bundled/.test(t.name));
+    check('B2 all are switched off', fresh.length === 3 && fresh.every(t => t.enabled === 0), JSON.stringify(fresh.map(t => [t.name, t.enabled])));
+    const again = ((await api(admin, 'GET', 'html_tools')).json || []).filter(t => /\(bundled/.test(t.name));
+    check('B3 opening the list again does not install them twice', again.length === 3, String(again.length));
+    const userList = ((await api(user, 'GET', 'html_tools')).json || []);
+    check('B4 the other user\'s list has no bundled tool', userList.every(t => !/\(bundled/.test(t.name)), JSON.stringify(userList.map(t => t.name)));
+    const qpcr = bundled.find(t => /qPCR/.test(t.name)) || { id: 0, launch_url: '/html-tools/0/index.html' };
+    check('B5 for the other user a tool that is off cannot be read, starred, hidden or opened', (await api(user, 'GET', `html_tools/${qpcr.id}`)).status === 404 && (await api(user, 'PATCH', `html_tools/${qpcr.id}`, { bookmarked: 1 })).status >= 400 && (await api(user, 'PATCH', `html_tools/${qpcr.id}`, { hidden: 1 })).status >= 400 && (await fetchAsset(user, qpcr.launch_url)).status === 404, 'reachable');
+    const file = await fetchAsset(admin, qpcr.launch_url);
+    check('B6 the sysadmin can download the HTML of a tool that is off: an attachment, not run, byte for byte the bundled file', file.status === 200 && /^attachment/.test(file.disposition || '') && file.type === 'application/octet-stream' && file.text === read('src/html-tools-bundled/qpcr.html'), JSON.stringify({ status: file.status, disposition: file.disposition, type: file.type, same: file.text === read('src/html-tools-bundled/qpcr.html') }));
+    // the admin screen: the download button is there for a tool that is off, the open button is not
+    await admin.nav(`${base}/sysconfig.php?tab=14`);
+    const screen = await admin.js(`for (let i = 0; i < 60 && !document.querySelector('.html-tool-download'); i++) await new Promise(r => setTimeout(r, 500)); const rows = [...document.querySelectorAll('#htmlToolsAdminList tr')].filter(r => /\\(bundled/.test(r.textContent)); return rows.map(r => ({ download: !!r.querySelector('.html-tool-download'), open: !!r.querySelector('a[title="Open tool"]'), enabled: r.querySelector('input[type=checkbox]') ? r.querySelector('input[type=checkbox]').checked : null }))`);
+    check('B7 the admin list offers Download and not Open for a tool that is off', screen.length === 3 && screen.every(r => r.download && !r.open) || broken, JSON.stringify(screen));
+    // enable: visible and running for the other user
+    await api(admin, 'PATCH', `html_tools/${qpcr.id}`, { enabled: 1 });
+    const seen = ((await api(user, 'GET', 'html_tools')).json || []).find(t => t.id === qpcr.id);
+    const running = await fetchAsset(user, qpcr.launch_url);
+    check('B8 once the sysadmin enables it the other user sees it and it runs inline', !!seen && running.status === 200 && /^inline/.test(running.disposition || '') && /text\/html/.test(running.type || ''), JSON.stringify({ seen: !!seen, status: running.status, disposition: running.disposition }));
+    await api(admin, 'PATCH', `html_tools/${qpcr.id}`, { enabled: 0 });
+    const gone = ((await api(user, 'GET', 'html_tools')).json || []).find(t => t.id === qpcr.id);
+    check('B9 after the sysadmin disables it the other user loses it again', !gone && (await fetchAsset(user, qpcr.launch_url)).status === 404, 'still visible');
+    // the tools carry the bridge: with the tool enabled, its buttons offer results and the user's Insert at cursor puts them into the text
+    const lenti = bundled.find(t => /Lentivirus/.test(t.name)); const tfx = bundled.find(t => /Transfection/.test(t.name));
+    const scratch = await api(admin, 'POST', 'experiments', { title: 'bundled tools check' });
+    const expId = Number((scratch.loc || '').split('/').pop());
+    const content = () => admin.js('return tinymce.activeEditor.getContent()');
+    const accept = () => admin.js(`for (let i = 0; i < 120; i++) { const b = document.querySelector('#htmlToolInsertBar [data-action="insert"]:not([disabled])'); if (b) { b.click(); return true; } await new Promise(r => setTimeout(r, 250)); } return false;`);
+    const openIn = async tool => {
+      await admin.nav(`${base}/experiments.php?mode=edit&id=${expId}`);
+      for (let i = 0; i < 120 && !(await admin.js('return !!(window.tinymce && tinymce.activeEditor && tinymce.activeEditor.initialized)')); i++) await sleep(500);
+      await admin.js(`dispatchEvent(new CustomEvent('open-html-tool', { detail: { id: ${tool.id} } })); return 1`);
+      return attachFrame(admin.port, new RegExp(`/html-tools/${tool.id}/`), 90000);
+    };
+    try {
+      await api(admin, 'PATCH', `html_tools/${lenti.id}`, { enabled: 1 });
+      const lf = await openIn(lenti);
+      check('B11 the lentivirus tool opens beside the entry', !!lf, 'no frame');
+      if (lf) {
+        const shown = await lf.eval(`(async () => { for (let i = 0; i < 40; i++) { const b = [...document.querySelectorAll('#elabPick button')].find(x => /Protocol/.test(x.textContent)); if (b && b.style.display !== 'none') return true; await new Promise(r => setTimeout(r, 500)); } return false; })()`);
+        check('B12 the Protocol button is shown where the tool has a protocol', shown === true, String(shown));
+        await lf.eval(`[...document.querySelectorAll('#elabPick button')].find(x => /Protocol/.test(x.textContent)).click(); 1`);
+        const before = await content();
+        await sleep(1500);
+        check('B13 pressing it does not write into the text by itself', (await content()) === before, 'written');
+        await accept();
+        await sleep(3000);
+        const html = await content();
+        const starts = [...html.matchAll(/<ol start="(\d+)"/g)].map(m => Number(m[1]));
+        const flat = await admin.js(`const d = tinymce.activeEditor.getBody(); return d.querySelectorAll('ol ol, li ol, ul ol').length === 0 && [...d.querySelectorAll('ol')].every(o => o.parentElement.tagName === 'BODY')`);
+        check('B14 the protocol arrives as headings and flat numbered steps that continue 1 to N', /<h2>/.test(html) && /<h3>/.test(html) && starts.length >= 5 && starts[0] === 1 && starts.every((n, i) => i === 0 || n === starts[i - 1] + 1) && flat, JSON.stringify({ starts: starts.slice(0, 12), h2: /<h2>/.test(html), h3: /<h3>/.test(html), flat }));
+        lf.close();
+      }
+      await api(admin, 'PATCH', `html_tools/${lenti.id}`, { enabled: 0 });
+      await api(admin, 'PATCH', `html_tools/${tfx.id}`, { enabled: 1 });
+      const tf = await openIn(tfx);
+      check('B15 the transfection calculator opens beside the entry', !!tf, 'no frame');
+      if (tf) {
+        await tf.eval(`(async () => { for (let i = 0; i < 60 && typeof state === 'undefined'; i++) await new Promise(r => setTimeout(r, 500)); if (!state.conditions.length) addCondition(); return 1; })()`);
+        const added = await tf.eval(`(async () => { const c = state.conditions[0]; const before = c.plasmids.length; addPlasmid(c.id); const p = c.plasmids[c.plasmids.length - 1]; p.name = 'extraPlasmid'; p.conc = '100'; p.pct = 25; c.plasmids[0].pct = 75; renderAll(); await new Promise(r => setTimeout(r, 500)); return { before, after: c.plasmids.length, rows: document.querySelectorAll('.plasmid-table tr').length, results: document.body.innerText.includes('extraPlasmid') }; })()`);
+        check('B16 a plasmid can be added to a condition and shows in the card and the results', added && added.after === added.before + 1 && added.rows >= added.after + 1 && added.results === true, JSON.stringify(added));
+        await tf.eval(`(() => { const c = state.conditions[0]; state.wells['A1'] = c.id; renderAll(); [...document.querySelectorAll('#elabPick button')].find(x => /Plate/.test(x.textContent)).click(); return 1; })()`);
+        await accept();
+        await sleep(3000);
+        const plate = await content();
+        check('B17 the plate sent to the text carries the added plasmid with its amount', /well-plate/.test(plate) && /extraPlasmid/.test(plate) && /25%/.test(plate), plate.slice(0, 200));
+        const removed = await tf.eval(`(() => { const c = state.conditions[0]; const n = c.plasmids.length; removePlasmid(c.id, n - 1); return { n, now: c.plasmids.length }; })()`);
+        check('B18 a plasmid can be removed again', removed && removed.now === removed.n - 1, JSON.stringify(removed));
+        tf.close();
+      }
+    } finally {
+      await api(admin, 'PATCH', `html_tools/${lenti.id}`, { enabled: 0 });
+      await api(admin, 'PATCH', `html_tools/${tfx.id}`, { enabled: 0 });
+      await admin.js(`window.onbeforeunload = null; return 1`);
+      if (expId > 0) await api(admin, 'DELETE', `experiments/${expId}`);
+    }
+    // the panel and the editor menu of the sysadmin do not list a tool that is off either
+    await admin.nav(`${base}/experiments.php?mode=edit&id=1`);
+    const panel = await admin.js(`document.getElementById('htmlToolsPanelOpener').click(); for (let i = 0; i < 60 && !document.querySelector('.html-tool-card'); i++) await new Promise(r => setTimeout(r, 500)); return [...document.querySelectorAll('.html-tool-card-title')].map(x => x.textContent.trim())`);
+    check('B10 even the sysadmin\'s tools panel lists only enabled tools', panel.every(n => !/\(bundled/.test(n)) || broken, JSON.stringify(panel));
+  } finally {
+    // leave every bundled tool off
+    for (const id of ids) { try { await api(admin, 'PATCH', `html_tools/${id}`, { enabled: 0 }); } catch { /* best effort */ } }
+    await user.close();
+    await admin.close();
+  }
+}
+
+(async () => {
+  if (!args.includes('--static')) {
+    try { await browserPart(); } catch (error) { check('B0 the browser part ran', false, String(error.message || error).slice(0, 400)); }
+  }
+  const failed = results.filter(r => !r.ok);
+  results.forEach(r => console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.detail ? ' :: ' + r.detail : ''}`));
+  if (broken) {
+    console.log(failed.length > 0 ? `self-test OK: the check caught the tool that was on (${failed.length} problem(s))` : 'self-test FAILED: the check did not notice a bundled tool that is on');
+    process.exit(failed.length > 0 ? 0 : 1);
+  }
+  console.log(failed.length === 0 ? 'ALL OK' : `${failed.length} problem(s)`);
+  process.exit(failed.length === 0 ? 0 : 1);
+})();

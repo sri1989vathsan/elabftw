@@ -38,12 +38,13 @@
 async function spreadsheetSoak(options = {}) {
   const config = {
     seed: 1, sessions: 2, randomRounds: 30, settleMs: 900, quick: false, keepTables: false,
-    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
+    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
     ...options,
   };
   // The scenarios below the list above are added on lines of their own, so that parallel additions to the list merge cleanly.
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'convert-to-plate');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'resize-through-popup');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'wheel-over-sheet');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -1387,6 +1388,22 @@ async function spreadsheetSoak(options = {}) {
     models.set(added[0].uid, { label: `text column (${way})`, grid: rows.map(r => r.slice()), plate: false });
     return { uid: added[0].uid, label: way, rows };
   };
+
+  // HTML tools in the soak: the driver tool ("Bridge check driver", tests/manual/html-tool-bridge-driver.html, installed by a sysadmin) is opened beside
+  // the text and asked to relay messages; without it the scenarios that need it are skipped.
+  const openBridgeDriver = async () => {
+    const tools = await fetch('api/v2/html_tools', { credentials: 'same-origin' }).then(r => r.json()).catch(() => []);
+    const driver = (Array.isArray(tools) ? tools : []).find(tool => tool.name === 'Bridge check driver' && Number(tool.enabled) === 1);
+    if (!driver) return null;
+    let ready = false;
+    const onReady = e => { if (e.data && e.data.driven === 1 && e.data.id === 'ready') ready = true; };
+    window.addEventListener('message', onReady);
+    window.dispatchEvent(new CustomEvent('open-html-tool', { detail: { id: driver.id } }));
+    for (let i = 0; i < 80 && !ready; i++) await sleep(250);
+    window.removeEventListener('message', onReady);
+    return ready ? driver : null;
+  };
+  const toolbarBox = () => { const header = document.querySelector('.tox-editor-header'); const r = header ? header.getBoundingClientRect() : null; const container = document.getElementById('container'); return r ? { top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width), container: container ? Math.round(container.getBoundingClientRect().width) : 0 } : null; };
 
   const scenarios = {
     async 'plate-day'() {
@@ -3570,6 +3587,26 @@ async function spreadsheetSoak(options = {}) {
       note('inline-scrollbar-thin');
     },
 
+    // A sheet in the text of the editor is not a popup: the wheel over it must reach the page (src/ts/popup-wheel-lock.ts must not list
+    // .elabftw-spreadsheet-editor-overlay, and no overscroll-behavior: contain on it). A small sheet has no room to scroll itself, so no
+    // wheel event over it may be cancelled. (A real wheel in edit mode: sheet-wheel-edit-check.js; a script cannot scroll with a synthetic wheel.)
+    async 'wheel-over-sheet'() {
+      const uid = await createTable('wheel over sheet', { rows: 3, cols: 3 });
+      if (!uid) return;
+      const root = await live(uid);
+      const overlay = root.closest('.elabftw-spreadsheet-editor-overlay') || root;
+      const target = root.querySelector('.jss_content') || root;
+      for (const [dx, dy] of [[0, 120], [0, -120], [90, 0]]) {
+        const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, composed: true, deltaX: dx, deltaY: dy });
+        target.dispatchEvent(event);
+        if (event.defaultPrevented) dataLoss.push({ context, table: 'wheel over sheet', problem: `the wheel (${dx}, ${dy}) over a sheet in the text was cancelled: the page cannot be scrolled with the pointer over the sheet` });
+      }
+      for (let el = overlay; el && el !== document.documentElement; el = el.parentElement) {
+        if (/contain|none/.test(getComputedStyle(el).overscrollBehaviorY)) dataLoss.push({ context, table: 'wheel over sheet', problem: `overscroll-behavior ${getComputedStyle(el).overscrollBehaviorY} on ${el.className} holds the page still over the sheet` });
+      }
+      note('wheel-over-sheet');
+    },
+
     // The visible frame must match the table: when the table fits, the frame is exactly its width; when it does not, the frame is
     // the full width available and the scroll bar reaches the real right edge of the last column. Header row as high as the
     // data rows, all rows alike, no clipped text in the last column, no empty strip under the last row.
@@ -3872,6 +3909,97 @@ async function spreadsheetSoak(options = {}) {
       }
       if (tinymce.activeEditor.getContent() !== before) dataLoss.push({ context: 'html-tool-bridge-read', where: 'editor', problem: 'asking the bridge for the entry changed the text of the editor' });
       await verify('html-tool-bridge-read: final', true);
+    },
+    // HTML tool bridge: a tool never writes into the text by itself. What it sends waits in a bar above the tool; only a press of Insert at cursor puts it
+    // into the text (at the cursor, as the same spreadsheet the Insert menu makes); Dismiss writes nothing; the text is not touched while the offer waits.
+    async 'html-tool-insert-explicit'() {
+      const driver = await openBridgeDriver();
+      if (!driver) { note('skipped-no-bridge-driver-tool'); return; }
+      const frame = () => document.getElementById('htmlToolIframe');
+      let counter = 0;
+      const send = (type, payload) => frame().contentWindow.postMessage({ drive: 1, id: `soak-ins-${++counter}`, type, payload }, '*');
+      const tables = () => tinymce.activeEditor.getBody().querySelectorAll('table.elabftw-spreadsheet').length;
+      const before = tinymce.activeEditor.getContent();
+      const tablesBefore = tables();
+      context = 'html-tool-insert-explicit';
+      for (let round = 1; round <= 3; round++) {
+        send('insert-table', { caption: `offered ${round}`, columns: ['a', 'b'], rows: [['1', '2'], ['3', '4']] });
+        await sleep(1500);
+        if (tinymce.activeEditor.getContent() !== before || tables() !== tablesBefore) dataLoss.push({ context, where: 'editor', problem: `round ${round}: the text changed before Insert at cursor was pressed` });
+        const bar = document.getElementById('htmlToolInsertBar');
+        if (!bar || bar.hidden || bar.querySelectorAll('.html-tool-insert-item').length !== 1) { dataLoss.push({ context, where: 'bridge', problem: `round ${round}: the offer is not shown in the bar` }); continue; }
+        if (round === 2) {
+          bar.querySelector('[data-action="dismiss"]').click();
+          await sleep(500);
+          if (tables() !== tablesBefore) dataLoss.push({ context, where: 'editor', problem: 'Dismiss wrote into the text' });
+          continue;
+        }
+        bar.querySelector('[data-action="insert"]').click();
+        for (let i = 0; i < 40 && tables() === tablesBefore + (round === 1 ? 0 : 1); i++) await sleep(250);
+        await sleep(800);
+        const expected = tablesBefore + (round === 1 ? 1 : 2);
+        if (tables() !== expected) dataLoss.push({ context, where: 'editor', problem: `round ${round}: Insert at cursor left ${tables()} spreadsheets, wanted ${expected}` });
+        const cells = [...tinymce.activeEditor.getBody().querySelectorAll('table.elabftw-spreadsheet')].map(t => t.textContent.replace(/\s+/g, ' '));
+        if (!cells.some(text => /offered \d/.test(text) || (/\b1\b/.test(text) && /\b4\b/.test(text)))) dataLoss.push({ context, where: 'editor', problem: `round ${round}: the inserted spreadsheet does not hold the values the tool offered` });
+      }
+      document.getElementById('htmlToolClose').click();
+      await verify('html-tool-insert-explicit: final', true);
+    },
+    // Opening a tool beside the text and closing it must leave the page as it was: the sticky toolbar of the editor docks at the same place, the page is as wide.
+    async 'html-tool-layout-restored'() {
+      const driver = await openBridgeDriver();
+      if (!driver) { note('skipped-no-bridge-driver-tool'); return; }
+      document.getElementById('htmlToolClose').click();
+      await sleep(1500);
+      context = 'html-tool-layout-restored';
+      for (const y of [0, 600]) {
+        window.scrollTo(0, y);
+        await sleep(1200);
+        const before = toolbarBox();
+        window.dispatchEvent(new CustomEvent('open-html-tool', { detail: { id: driver.id } }));
+        for (let i = 0; i < 40 && !document.body.classList.contains('html-tool-workspace-open'); i++) await sleep(250);
+        await sleep(1500);
+        document.getElementById('htmlToolMaximize').click(); await sleep(600);
+        document.getElementById('htmlToolMaximize').click(); await sleep(600);
+        document.getElementById('htmlToolClose').click();
+        await sleep(1800);
+        const after = toolbarBox();
+        const same = before && after && ['top', 'left', 'width', 'container'].every(k => Math.abs(after[k] - before[k]) <= 1);
+        if (!same || document.body.className.split(/\s+/).some(c => /html-tool/.test(c))) dataLoss.push({ context, where: 'layout', problem: `scrolled to ${y}: the toolbar/page is ${JSON.stringify(after)} after closing the tool, it was ${JSON.stringify(before)}` });
+      }
+      window.scrollTo(0, 0);
+      await verify('html-tool-layout-restored: final', true);
+    },
+    // Bundled tools are off until a sysadmin enables them: a tool that is off is not in the tools panel, not in the editor menu, and its address is a download.
+    async 'html-tool-bundled-disabled'() {
+      const tools = await fetch('api/v2/html_tools', { credentials: 'same-origin' }).then(r => r.json()).catch(() => []);
+      const bundled = (Array.isArray(tools) ? tools : []).filter(tool => /\(bundled/.test(tool.name));
+      context = 'html-tool-bundled-disabled';
+      if (bundled.length === 0) { note('skipped-no-bundled-tools-or-not-sysadmin'); return; }
+      const qpcr = bundled.find(tool => /qPCR/.test(tool.name)) || bundled[0];
+      const wasEnabled = Number(qpcr.enabled) === 1;
+      const csrf = document.querySelector('meta[name=csrf-token]').content;
+      const patch = enabled => fetch(`api/v2/html_tools/${qpcr.id}`, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf }, body: JSON.stringify({ enabled }) });
+      const listedInPanel = async () => {
+        document.getElementById('htmlToolsRefresh')?.click();
+        await sleep(1500);
+        if (document.getElementById('htmlToolsPanel')?.hasAttribute('hidden')) { document.getElementById('htmlToolsPanelOpener')?.click(); await sleep(1500); }
+        return [...document.querySelectorAll('.html-tool-card-title')].some(el => el.textContent.trim() === qpcr.name);
+      };
+      try {
+        await patch(0);
+        if (await listedInPanel()) dataLoss.push({ context, where: 'panel', problem: 'a tool that is off is listed in the tools panel' });
+        const asset = await fetch(qpcr.launch_url, { credentials: 'same-origin' });
+        if (!/^attachment/.test(asset.headers.get('Content-Disposition') || '')) dataLoss.push({ context, where: 'route', problem: 'the address of a tool that is off is not sent as a download' });
+        await patch(1);
+        if (!(await listedInPanel())) dataLoss.push({ context, where: 'panel', problem: 'an enabled tool is missing from the tools panel' });
+        const run = await fetch(qpcr.launch_url, { credentials: 'same-origin' });
+        if (!/^inline/.test(run.headers.get('Content-Disposition') || '')) dataLoss.push({ context, where: 'route', problem: 'an enabled tool is not sent to run' });
+      } finally {
+        await patch(wasEnabled ? 1 : 0);
+        await listedInPanel();
+      }
+      await verify('html-tool-bundled-disabled: final', true);
     },
     async 'formulas-and-structure'() {
       const uid = await createTable('formula table', { rows: 7, cols: 7 });

@@ -24,6 +24,7 @@ async function startChrome(W = 1400, H = 900) {
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   const c = {
     send,
+    port,
     async nav(url) { await send('Page.navigate', { url }); await sleep(1500); for (let i = 0; i < 40; i++) { if (await c.js('return document.readyState').catch(() => '') === 'complete') break; await sleep(250); } },
     async js(code) {
       const r = await send('Runtime.evaluate', { expression: `(async()=>{${code}})()`, awaitPromise: true, returnByValue: true });
@@ -42,4 +43,25 @@ async function startChrome(W = 1400, H = 900) {
   return c;
 }
 
-module.exports = { startChrome, sleep };
+/**
+ * A sandboxed frame lives in its own process, so it is a debugging target of its own (it is not in Page.getFrameTree). Waits until a frame whose
+ * url matches `pattern` exists in the browser on `port`, and gives { eval(expression), close() } to run code inside it.
+ */
+async function attachFrame(port, pattern, timeoutMs = 60000) {
+  let target = null;
+  for (let t = 0; t < timeoutMs && !target; t += 500) {
+    try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(x => x.type === 'iframe' && pattern.test(x.url)) || null; } catch { /* retry */ }
+    if (!target) await sleep(500);
+  }
+  if (!target) return null;
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise(resolve => ws.addEventListener('open', resolve));
+  let counter = 0; const waiting = new Map();
+  ws.addEventListener('message', m => { const d = JSON.parse(m.data); if (waiting.has(d.id)) { waiting.get(d.id)(d); waiting.delete(d.id); } });
+  return {
+    eval: expression => new Promise(resolve => { const id = ++counter; waiting.set(id, resolve); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } })); }).then(d => d.result && d.result.result && d.result.result.value),
+    close: () => ws.close(),
+  };
+}
+
+module.exports = { startChrome, sleep, attachFrame };
