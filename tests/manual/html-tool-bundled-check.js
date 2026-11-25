@@ -100,6 +100,23 @@ async function browserPart() {
         const starts = [...html.matchAll(/<ol start="(\d+)"/g)].map(m => Number(m[1]));
         const flat = await admin.js(`const d = tinymce.activeEditor.getBody(); return d.querySelectorAll('ol ol, li ol, ul ol').length === 0 && [...d.querySelectorAll('ol')].every(o => o.parentElement.tagName === 'BODY')`);
         check('B14 the protocol arrives as headings and flat numbered steps that continue 1 to N', /<h2>/.test(html) && /<h3>/.test(html) && starts.length >= 5 && starts[0] === 1 && starts.every((n, i) => i === 0 || n === starts[i - 1] + 1) && flat, JSON.stringify({ starts: starts.slice(0, 12), h2: /<h2>/.test(html), h3: /<h3>/.test(html), flat }));
+        // per-well plasmid amounts of the production plate: the tool's defaults, editable per well, reset to default, and what is sent
+        const amt = await lf.eval(`(async () => { if (!prodLayout.constructs.length) addProdConstruct(); clickProdWell('A1'); clickProdWell('A2'); for (let i = 0; i < 30 && !document.querySelector('#well-amounts input'); i++) await new Promise(r => setTimeout(r, 500)); return { a1: [...document.querySelectorAll('#well-amounts tr[data-well="A1"] input')].map(i => i.value), wells: [...document.querySelectorAll('#well-amounts tr[data-well]')].map(r => r.dataset.well) }; })()`);
+        check('B19 every assigned production well shows the plasmid amounts of the tool (psPAX2 415, VSV-G 210, lentivector 875 ng)', amt && amt.a1.join() === '415,210,875' && amt.wells.includes('A1') && amt.wells.includes('A2'), JSON.stringify(amt));
+        const edit = await lf.eval(`(() => { const i = document.querySelector('#well-amounts tr[data-well="A1"] input[data-key="pax2"]'); i.value = '500'; i.dispatchEvent(new Event('input', { bubbles: true })); return { a1: lentiWellAmounts('A1'), a2: lentiWellAmounts('A2') }; })()`);
+        check('B20 one well can be changed without touching the others', edit && edit.a1.pax2 === 500 && edit.a1.edited === true && edit.a2.pax2 === 415 && edit.a2.edited === false, JSON.stringify(edit));
+        const reset = await lf.eval(`(() => { document.querySelector('#well-amounts tr[data-well="A1"] .well-amount-reset').click(); return lentiWellAmounts('A1'); })()`);
+        check('B21 the reset button puts the default back', reset && reset.pax2 === 415 && reset.edited === false, JSON.stringify(reset));
+        await lf.eval(`(() => { const i = document.querySelector('#well-amounts tr[data-well="A1"] input[data-key="pax2"]'); i.value = '500'; i.dispatchEvent(new Event('input', { bubbles: true })); [...document.querySelectorAll('#elabPick button')].find(x => /Plates/.test(x.textContent)).click(); return 1; })()`);
+        await accept();
+        await sleep(3000);
+        const stored = await admin.js(`const t = [...tinymce.activeEditor.getBody().querySelectorAll('table.elabftw-spreadsheet[data-spreadsheet-style="well-plate"]')].pop(); if (!t) return null; const d = JSON.parse(decodeURIComponent(escape(atob(t.getAttribute('data-spreadsheet'))))); return { columns: d.plateTable && d.plateTable.columns, a1: d.plateTable && d.plateTable.rows.A1, a2: d.plateTable && d.plateTable.rows.A2 };`);
+        check('B22 the plate sent to the text carries the edited amount of A1 and the default of A2', stored && stored.a1 && stored.a1[1] === '500' && stored.a1[2] === '210' && stored.a1[3] === '875' && stored.a2[1] === '415', JSON.stringify(stored));
+        await lf.eval(`[...document.querySelectorAll('#elabPick button')].find(x => /Protocol/.test(x.textContent)).click(); 1`);
+        await accept();
+        await sleep(3000);
+        const withAmounts = await content();
+        check('B23 the protocol sent to the text has the plasmid amount per well as a table', /Plasmid amount per well/.test(withAmounts) && />500</.test(withAmounts.replace(/&nbsp;/g, ' ')) || /Plasmid amount per well[\s\S]*500/.test(withAmounts), withAmounts.slice(-300));
         lf.close();
       }
       await api(admin, 'PATCH', `html_tools/${lenti.id}`, { enabled: 0 });

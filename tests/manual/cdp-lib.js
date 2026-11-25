@@ -9,6 +9,8 @@ const path = require('path');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+const CALL_TIMEOUT_MS = Number(process.env.CDP_TIMEOUT_MS) || 120000;
+
 async function startChrome(W = 1400, H = 900) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cdp-chrome-'));
   const port = 9300 + Math.floor(Math.random() * 500);
@@ -19,9 +21,18 @@ async function startChrome(W = 1400, H = 900) {
   await new Promise(r => ws.addEventListener('open', r));
   let id = 0; const pending = new Map();
   ws.addEventListener('message', m => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } });
-  const send = (method, params = {}) => new Promise((res, rej) => { const i = ++id; pending.set(i, d => d.error ? rej(new Error(JSON.stringify(d.error))) : res(d.result)); ws.send(JSON.stringify({ id: i, method, params })); });
+  // every call has a time limit: a Chrome that has died or hangs (a busy machine) fails the check instead of leaving it waiting for ever
+  const send = (method, params = {}) => new Promise((res, rej) => {
+    const i = ++id;
+    const timer = setTimeout(() => { pending.delete(i); rej(new Error(`no answer from Chrome to ${method} in ${CALL_TIMEOUT_MS / 1000}s`)); }, CALL_TIMEOUT_MS);
+    pending.set(i, d => { clearTimeout(timer); return d.error ? rej(new Error(JSON.stringify(d.error))) : res(d.result); });
+    ws.send(JSON.stringify({ id: i, method, params }));
+  });
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  // this Chrome is killed with this script (also when the script is stopped), so a stopped check leaves no browser behind and nobody else's is touched
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { try { proc.kill(); } catch { /* gone */ } process.exit(1); });
+  process.once('exit', () => { try { proc.kill(); } catch { /* gone */ } });
   const c = {
     send,
     port,
