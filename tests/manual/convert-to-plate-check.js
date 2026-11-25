@@ -6,7 +6,7 @@
  * Needs the app running with the build you want to test, its dev proxy, headless Google Chrome, and the test account of TEST-ACCOUNTS.md.
  * Static part (no app needed, always run): the source has the hidden button, the shape detection, Undo conversion and a What's new entry. Browser part: logs in, creates a scratch experiment, opens it in edit mode, runs the soak scenario
  * `convert-to-plate` (no button on a 5 x 7 sheet; it appears live when resized to 3 x 4 / 4 x 6 and names the plate; converting, Undo conversion,
- * Update; a 9 x 13 sheet with labels A-H / 1-12 is a 96-well plate with the labels dropped; stored plates hold values and colour at the same
+ * Update; a 9 x 13 sheet with labels A-H / 1-12 and text, numbers, a formula is a 96-well plate with the labels dropped, compared value by value in the plate popup, after Undo conversion, in the saved wells and in the plate's table; stored plates hold values and colour at the same
  * row and column, save and reload keep them) and then prints the experiment page
  * to PDF to see that the converted values are in it. The scratch experiment is deleted. Exit code 1 on any problem.
  * Add --static to skip the browser part.
@@ -30,6 +30,7 @@ check('S2 the plate is detected from the sheet\'s shape (used range, sheet size,
 check('S3 the button names the detected plate and is shown only on a match', /Convert to \$\{match\.wells\}-well plate…/.test(src) && /convertPlateBtn\.hidden = match === null/.test(src), 'missing');
 check('S4 the match is looked at again while the popup is open, and Undo conversion restores the sheet', /window\.setInterval\(refreshConvertPlate/.test(src) && /Undo conversion/.test(src) && /beforePlateConversion/.test(src), 'missing');
 check('S5 no size picker or cut-off box any more; the label row and column are dropped (offset)', !/Cut off the cells that do not fit/.test(src) && /source\.data\[row \+ offset\]\?\.\[col \+ offset\]/.test(src), 'old flow or mapping changed');
+check('S5b the plate\'s table (Table tab) is filled with the sheet\'s values and formulas of a labelled sheet move with their cells', /plateTable: \{ columns: \['Sample'\], rows: tableRows \}/.test(src) && /shiftFormulaReferences\(value, -offset, -offset, true\)/.test(src), 'missing');
 check('S6 the soak has a convert-to-plate scenario', /async 'convert-to-plate'\(\)/.test(read('tests/manual/spreadsheet-soak.js')), 'missing');
 check('S7 What\'s new entry exists', /"convert-sheet-to-well-plate"/.test(read('src/whats-new.json')), 'missing');
 
