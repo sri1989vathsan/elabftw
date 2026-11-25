@@ -33,3 +33,35 @@ export function parseStepEntityLink(body: string): StepEntityLink | null {
 export function stepPlainText(body: string): string {
   return parseStepEntityLink(body)?.label ?? body;
 }
+
+export function pmItemKey(entityType: string, entityId: number): string {
+  return `${entityType}:${entityId}`;
+}
+
+export const PM_TASK_ITEMS_EVENT = 'elabftw:pm-task-items';
+
+export type PmTaskItems = {
+  // 0 is a card that is not saved yet (a draft)
+  taskId: number;
+  linked: string[];
+  steps: string[];
+};
+
+// Tells the Search side panel what the open task has right now. Called from the dialogs' reactive
+// state, so every add and delete, from any source, reaches the panel without separate dispatches.
+export function publishPmTaskItems(
+  taskId: number | null,
+  links: ReadonlyArray<{ entity_type: string; entity_id: number | null }>,
+  stepBodies: readonly string[],
+): void {
+  if (taskId === null) return;
+  const detail: PmTaskItems = {
+    taskId,
+    linked: links.filter(link => link.entity_id !== null).map(link => pmItemKey(link.entity_type, link.entity_id as number)),
+    steps: stepBodies.flatMap(body => {
+      const parsed = parseStepEntityLink(body);
+      return parsed ? [pmItemKey(parsed.entityType, parsed.entityId)] : [];
+    }),
+  };
+  window.dispatchEvent(new CustomEvent(PM_TASK_ITEMS_EVENT, { detail }));
+}

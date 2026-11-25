@@ -16,7 +16,7 @@
   import { toRelative } from '../misc';
   import { applyMention, extractMentionQuery, wrapMentionsAsHtml, stripMentionHtml } from '../mentions';
   import { fetchLinkPreviewLabel, handleLinkPreviewPaste } from '../linkPreview';
-  import { parseStepEntityLink, stepPlainText } from '../pm-task-items';
+  import { parseStepEntityLink, publishPmTaskItems, stepPlainText } from '../pm-task-items';
   import RepeatControl, { type RepeatRule } from './RepeatControl.svelte';
   import { endChoices, endTimeOf, endsNextDay, lengthOf } from '../taskTimes';
   import { readTaskCalendars, setTaskCalendar, watchCalendarChoices, type CalendarChoices } from '../googleTaskCalendars';
@@ -920,6 +920,9 @@
     weblinkUrl = '';
     weblinkLabel = '';
     populateEditFields(entry);
+    // not the previous task's items while this one's load
+    detailEntityLinks = [];
+    detailSteps = [];
     void loadEntityLinks(entry.id);
     void loadComments(entry.id);
     void loadSteps(entry.id);
@@ -940,6 +943,9 @@
       overlayLeftOffset = 0;
     }
   }
+
+  // Tells the Search side panel which items the open task has, to mark them there
+  $: publishPmTaskItems(detailEntry?.id ?? null, detailEntityLinks, detailSteps.map(step => step.body));
 
   function closeDetail(): void {
     detailEntry = null;
@@ -1874,6 +1880,11 @@
       if (detailEntry) void loadEntityLinks(detailEntry.id);
     };
     window.addEventListener('elabftw:pm-entity-link-added', onEntityLinkAdded);
+    // "Add as step" in the Search side panel: show the new step without reopening the task
+    const onStepAdded = (): void => {
+      if (detailEntry) void loadSteps(detailEntry.id);
+    };
+    window.addEventListener('elabftw:pm-step-added', onStepAdded);
     // Pick up what other people did (a step finished for everybody it was
     // assigned to, a new assignment) without pressing refresh: every 30
     // seconds while the page is visible, and never while a task is open or a
@@ -1892,6 +1903,7 @@
       stopCalendars();
       document.removeEventListener('click', openLinkedTaskHere);
       window.removeEventListener('elabftw:pm-entity-link-added', onEntityLinkAdded);
+      window.removeEventListener('elabftw:pm-step-added', onStepAdded);
       window.dispatchEvent(new CustomEvent('elabftw:pm-task-link-target', { detail: null }));
     };
   });
