@@ -5,11 +5,11 @@
     "area": "Experiments",
     "featured": false,
     "title": "HTML tools: read your entry, save results, tidy protocols",
-    "summary": "On the edit page, the toolbox and the HTML tools button open tools beside your text. They can read the entry and save results back.",
+    "summary": "HTML tools open beside your text while you edit, read the entry, and offer results that you insert with one press.",
     "details": [
       "Tools show only while you edit an entry. A tool can read its title, text, tables, fields and files, and save a result after a click.",
-      "Locked entries and entries you cannot edit refuse a save. Star a tool to list it first; hide the ones you never use.",
-      "A tool's protocol, or protocol text you paste, becomes headings, steps, tables and a well plate. Tidy pasted protocol works on a selection."
+      "A tool never writes by itself: its offer waits above it until you press Insert at cursor. Closing a tool no longer misplaces the toolbar.",
+      "qPCR, Lentivirus and Transfection ship switched off; a sysadmin downloads the HTML, reads it, then enables each. Protocols arrive as steps."
     ],
     "image": "guide-html-tools.jpg",
     "imageAlt": "An experiment in edit mode with the HTML tools panel open at the left, its tool cards with a star and an eye button each, and the Entry reader tool open beside the text"
@@ -1833,12 +1833,12 @@
     "details": [
       "fa-toolbox::While you edit an entry, the toolbox in the sidebar and the HTML tools button list the tools. A tool opens beside your text.",
       "fa-star::Star a tool to list it first under Bookmarked. The eye hides a tool from your lists; Manage brings it back. Only you see this.",
-      "fa-arrow-right::Buttons like Plate to eLabFTW insert a plate, table or protocol at your cursor, as headings, steps, tables and a plate. One Undo.",
-      "fa-book-open::A tool can read the entry's title, text, tables, extra fields, tags and files, as you could.",
-      "fa-floppy-disk::Save result in a tool fills extra fields or adds a JSON, CSV or PNG file; the same name becomes a new version. Locked entries refuse.",
-      "fa-wand-magic-sparkles::Pasted protocol text? Paste it, or select it and choose Tidy pasted protocol in the menu. Unsure text is left alone."
+      "fa-arrow-right-to-bracket::A tool's buttons offer a plate, table or protocol. It waits above the tool; press Insert at cursor to put it in. Never automatic.",
+      "fa-book-open::A tool can read the entry's title, text, tables, extra fields, tags and files, and save a result to extra fields or a file.",
+      "fa-user-gear::qPCR, Lentivirus and Transfection ship switched off. A sysadmin downloads the HTML in Administration to read it, then enables each.",
+      "fa-wand-magic-sparkles::Pasted protocol text? Paste it, or select it and choose Tidy pasted protocol. Unsure text is left alone."
     ],
-    "news": "New: tools only while editing, your own bookmarks and hidden tools, tidy protocols, and tools can read and save to the entry.",
+    "news": "New: bundled tools off until a sysadmin enables them, results inserted only when you press Insert at cursor, and tools only while editing.",
     "featured": false,
     "guide": true,
     "screenshots": [],
