@@ -9611,11 +9611,19 @@ export function buildReadOnlySpreadsheetHost(
   }
   // Mirrors openSpreadsheetModal's own fillDragSource -- see its comment.
   let fillDragSource: { col: number; row: number } | null = null;
+  let fillUndoBefore: string[][] | null = null;
   let onCellDoubleClick: ((event: MouseEvent) => void) | null = null;
   if (editable) {
     sheetContainer.addEventListener('mousedown', event => {
       fillDragSource = null;
       if (!(event.target instanceof Element) || !event.target.closest('.jss_corner')) return;
+      // The library fills from its own copy of the cells, which does not hold what was typed in the cell editor box
+      // (see rawDataMirror): commit what is being typed and bring the grid up to date first, or the drag copies the old
+      // (empty) value. The popup's handler does the same.
+      commitRescueInput();
+      flushMirrorIntoWorksheet(getMountedWorksheet(sheetContainer));
+      // what the cells hold before the drag, so the fill can be undone in one step (see the mouseup below)
+      fillUndoBefore = rawDataMirror.map(line => line.map(value => String(value ?? '')));
       const selection = getMountedWorksheet(sheetContainer)?.getSelection?.();
       if (!Array.isArray(selection) || selection.length < 4
         || !selection.slice(0, 4).every(value => Number.isInteger(value))
@@ -9626,7 +9634,21 @@ export function buildReadOnlySpreadsheetHost(
       }
     }, true);
     listenOnWindow('mouseup', () => {
-      window.setTimeout(() => { fillDragSource = null; }, 0);
+      window.setTimeout(() => {
+        fillDragSource = null;
+        // The library's fill square writes its copies into the grid without telling the undo history: the cells that changed
+        // since the press on the square are one undo step.
+        const before = fillUndoBefore;
+        fillUndoBefore = null;
+        if (!before) return;
+        const changes: CellValueChange[] = [];
+        rawDataMirror.forEach((line, row) => line.forEach((value, col) => {
+          const newValue = String(value ?? '');
+          const oldValue = before[row]?.[col] ?? '';
+          if (newValue !== oldValue) changes.push({ col, row, oldValue, newValue });
+        }));
+        if (changes.length > 0) pushCellHistoryEntry(changes);
+      }, 0);
     });
     // Clicking a cell to insert its reference into the formula bar must
     // not steal focus away from it -- preventDefault() on mousedown blocks

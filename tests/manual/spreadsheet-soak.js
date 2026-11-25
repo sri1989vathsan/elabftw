@@ -48,6 +48,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'wheel-over-sheet');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'plate-popup-narrow');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'row-resize-selected');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'fill-handle-values');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -3878,6 +3879,77 @@ async function spreadsheetSoak(options = {}) {
           try { await run(dialog, 'popup', null); }
           finally { [...dialog.querySelectorAll('button')].find(x => /^Cancel/.test(x.textContent.trim()))?.click(); for (let i = 0; i < 60 && document.querySelector('.inline-spreadsheet-dialog'); i++) await sleep(50); }
         } else fail('row-resize-selected: the popup did not open');
+      }
+    },
+    // Dragging the fill square (bottom-right of the selection) copies the selected cells down. The grid's own copy of the data does not
+    // hold what was typed in the cell editor box, so a drag from typed numbers filled empty cells until the inline corner handler committed
+    // the box and flushed the mirror first (as the popup does). Typed numbers (1,2,3), one typed number, typed text, numbers loaded from
+    // saved data (pasted table), a formula; then Undo takes the fill back in one step. Also run alone by `fill-handle-check.js`.
+    async 'fill-handle-values'() {
+      const cellText = (root, r, c) => (root.querySelector(`td[data-x="${c}"][data-y="${r}"]`)?.textContent ?? '').trim();
+      // select rows r1..r2 of column c with real presses, then drag the corner `count` cells down
+      const fillDown = async (uid, c, r1, r2, count) => {
+        const root = api.overlayElement(uid) || await live(uid);
+        const td = (r, x = c) => root.querySelector(`td[data-x="${x}"][data-y="${r}"]`);
+        press(td(r1)); await sleep(150);
+        if (r2 > r1) { press(td(r2), { shiftKey: true }); await sleep(250); }
+        const corner = root.querySelector('.jss_corner');
+        if (!corner) { fail('fill-handle-values: no fill square on the selection'); return null; }
+        const cb = corner.getBoundingClientRect();
+        const init = { bubbles: true, cancelable: true, view: window, clientX: cb.x + cb.width / 2, clientY: cb.y + cb.height / 2, button: 0, buttons: 1 };
+        corner.dispatchEvent(new PointerEvent('pointerdown', init)); corner.dispatchEvent(new MouseEvent('mousedown', init));
+        await sleep(150);
+        let last = null;
+        for (let r = r2 + 1; r <= r2 + count; r++) {
+          last = td(r); if (!last) break;
+          const b = last.getBoundingClientRect();
+          const m = { ...init, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 };
+          last.dispatchEvent(new MouseEvent('mouseover', m)); last.dispatchEvent(new MouseEvent('mousemove', m));
+        }
+        await sleep(150);
+        if (last) { const b = last.getBoundingClientRect(); const m = { ...init, buttons: 0, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 };
+          window.dispatchEvent(new MouseEvent('mouseup', m)); last.dispatchEvent(new MouseEvent('mouseup', m)); }
+        await sleep(500);
+        return root;
+      };
+      // a single number is continued as a series by the library (7 -> 8, 9, 10); several cells are repeated as a block
+      const expectFill = async (uid, label, sources, count, { series = false } = {}) => {
+        const model = models.get(uid);
+        if (!model) return;
+        const root = await fillDown(uid, 0, 0, sources.length - 1, count);
+        if (!root) return;
+        const got = [];
+        const want = [];
+        for (let i = 0; i < count; i++) { got.push(cellText(root, sources.length + i, 0)); want.push(series ? String(Number(sources[0]) + 1 + i) : sources[i % sources.length]); }
+        if (JSON.stringify(got) !== JSON.stringify(want)) dataLoss.push({ context, table: model.label, problem: `fill-handle-values (${label}): dragging the fill square over ${sources.join(', ')} gave [${got.join(', ')}] below, expected [${want.join(', ')}]` });
+        want.forEach((value, i) => { model.grid[sources.length + i][0] = value; });
+        await verify(`fill-handle-values (${label}): after the fill`, true);
+        await undoKey(uid, false);
+        const back = [];
+        for (let i = 0; i < count; i++) back.push(cellText(root, sources.length + i, 0));
+        if (back.some(v => v !== '')) dataLoss.push({ context, table: model.label, problem: `fill-handle-values (${label}): one Undo left [${back.join(', ')}] in the filled cells` });
+        for (let i = 0; i < count; i++) model.grid[sources.length + i][0] = '';
+        await verify(`fill-handle-values (${label}): after Undo`, true);
+        note(`fill-handle-${label}`);
+      };
+      for (const [label, sources, count, series] of [['typed numbers', ['1', '2', '3'], 3], ['one typed number', ['7'], 3, true], ['typed text', ['a', 'b', 'c'], 3]]) {
+        const uid = await createTable(`fill ${label}`, { rows: 8, cols: 3 });
+        if (!uid) continue;
+        for (let i = 0; i < sources.length; i++) if (!(await typeDirect(uid, i, 0, sources[i], 'Tab'))) break;
+        await expectFill(uid, label, sources, count, { series });
+      }
+      // numbers that were loaded with the table (not typed)
+      const loaded = await pasteExternal([['1', 'x'], ['2', 'y'], ['3', 'z'], ['', ''], ['', ''], ['', ''], ['', '']], 'fill loaded numbers');
+      if (loaded) { await live(loaded); await expectFill(loaded, 'loaded numbers', ['1', '2', '3'], 3); }
+      // a formula in one cell: filled down it is calculated in every cell
+      const formulaUid = await createTable('fill formula', { rows: 6, cols: 3 });
+      if (formulaUid) {
+        await typeDirect(formulaUid, 0, 0, '=1+2', 'Tab');
+        const root = await fillDown(formulaUid, 0, 0, 0, 2);
+        const got = root ? [cellText(root, 1, 0), cellText(root, 2, 0)] : [];
+        if (got.join() !== '3,3') dataLoss.push({ context, table: 'fill formula', problem: `fill-handle-values (formula): dragging the fill square over =1+2 gave [${got.join(', ')}], expected [3, 3]` });
+        note('fill-handle-formula');
+        api.removeTable(formulaUid); models.delete(formulaUid);
       }
     },
     // Dragging over cells: the selection follows, the fill handle lets go of the pointer meanwhile and comes back.
