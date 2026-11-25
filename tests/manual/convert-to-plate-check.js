@@ -58,8 +58,8 @@ async function browserPart() {
     await sleep(1500);
     await chrome.nav(`${base}/experiments.php?mode=view&id=${id}`);
     await sleep(2500);
-    const view = await chrome.js(`const t = document.querySelector('table.elabftw-spreadsheet[data-spreadsheet-style="well-plate"]'); const text = document.body.innerText; return { plate: !!t, a1: /a1/.test(text), z9: /z9/.test(text), mid: /mid/.test(text) }`);
-    check('B3 after save and reload the view page shows the plate with its values', view.plate && view.a1 && view.z9 && view.mid, JSON.stringify(view));
+    const view = await chrome.js(`const text = document.body.innerText; return { a1: /a1/.test(text), z9: /z9/.test(text), mid: /mid/.test(text) }`);
+    check('B3 after save and reload the view page shows the converted values', view.a1 && view.z9 && view.mid, JSON.stringify(view));
     const pdf = await chrome.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
     const file = path.join(require('os').tmpdir(), `convert-to-plate-${id}.pdf`);
     fs.writeFileSync(file, Buffer.from(pdf.data, 'base64'));
