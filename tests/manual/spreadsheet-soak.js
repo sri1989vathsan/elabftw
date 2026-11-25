@@ -4213,10 +4213,11 @@ async function spreadsheetSoak(options = {}) {
         window.addEventListener('message', on);
         frame().contentWindow.postMessage({ drive: 1, id, type, payload }, '*');
       });
-      const before = tinymce.activeEditor.getContent();
       for (let round = 1; round <= 4; round++) {
         if (round > 1) { await structureOp(uid); await sleep(500); await verify(`html-tool-bridge-read round ${round}`, true); }
+        const beforeAsk = tinymce.activeEditor.getContent();
         const reply = await ask('get-entry', { include: ['tables', 'body'] });
+        if (tinymce.activeEditor.getContent() !== beforeAsk) dataLoss.push({ context: `html-tool-bridge-read round ${round}`, where: 'editor', problem: 'asking the bridge for the entry changed the text of the editor' });
         context = `html-tool-bridge-read round ${round}`;
         if (!reply || reply.ok !== true) { dataLoss.push({ context, where: 'bridge', problem: `get-entry failed: ${JSON.stringify(reply && reply.error)}` }); continue; }
         const snap = api.snapshot(true).find(entry => entry.uid === uid);
@@ -4234,7 +4235,6 @@ async function spreadsheetSoak(options = {}) {
         }));
         if (reply.data.body_from_editor !== true) dataLoss.push({ context, where: 'bridge', problem: 'the tool was not given the text of the editor (unsaved changes would be missed)' });
       }
-      if (tinymce.activeEditor.getContent() !== before) dataLoss.push({ context: 'html-tool-bridge-read', where: 'editor', problem: 'asking the bridge for the entry changed the text of the editor' });
       await verify('html-tool-bridge-read: final', true);
     },
     // HTML tool bridge: a tool never writes into the text by itself. What it sends waits in a bar above the tool; only a press of Insert at cursor puts it
@@ -4246,10 +4246,11 @@ async function spreadsheetSoak(options = {}) {
       let counter = 0;
       const send = (type, payload) => frame().contentWindow.postMessage({ drive: 1, id: `soak-ins-${++counter}`, type, payload }, '*');
       const tables = () => tinymce.activeEditor.getBody().querySelectorAll('table.elabftw-spreadsheet').length;
-      const before = tinymce.activeEditor.getContent();
-      const tablesBefore = tables();
+      const tablesAtStart = tables();
       context = 'html-tool-insert-explicit';
       for (let round = 1; round <= 3; round++) {
+        const before = tinymce.activeEditor.getContent();
+        const tablesBefore = tables();
         send('insert-table', { caption: `offered ${round}`, columns: ['a', 'b'], rows: [['1', '2'], ['3', '4']] });
         await sleep(1500);
         if (tinymce.activeEditor.getContent() !== before || tables() !== tablesBefore) dataLoss.push({ context, where: 'editor', problem: `round ${round}: the text changed before Insert at cursor was pressed` });
@@ -4258,17 +4259,19 @@ async function spreadsheetSoak(options = {}) {
         if (round === 2) {
           bar.querySelector('[data-action="dismiss"]').click();
           await sleep(500);
-          if (tables() !== tablesBefore) dataLoss.push({ context, where: 'editor', problem: 'Dismiss wrote into the text' });
+          if (tables() !== tablesBefore || tinymce.activeEditor.getContent() !== before) dataLoss.push({ context, where: 'editor', problem: 'Dismiss wrote into the text' });
           continue;
         }
         bar.querySelector('[data-action="insert"]').click();
-        for (let i = 0; i < 40 && tables() === tablesBefore + (round === 1 ? 0 : 1); i++) await sleep(250);
+        for (let i = 0; i < 80 && tables() === tablesBefore; i++) await sleep(250);
         await sleep(800);
-        const expected = tablesBefore + (round === 1 ? 1 : 2);
-        if (tables() !== expected) dataLoss.push({ context, where: 'editor', problem: `round ${round}: Insert at cursor left ${tables()} spreadsheets, wanted ${expected}` });
+        if (tables() !== tablesBefore + 1) dataLoss.push({ context, where: 'editor', problem: `round ${round}: Insert at cursor left ${tables()} spreadsheets, wanted ${tablesBefore + 1}` });
         const cells = [...tinymce.activeEditor.getBody().querySelectorAll('table.elabftw-spreadsheet')].map(t => t.textContent.replace(/\s+/g, ' '));
         if (!cells.some(text => /offered \d/.test(text) || (/\b1\b/.test(text) && /\b4\b/.test(text)))) dataLoss.push({ context, where: 'editor', problem: `round ${round}: the inserted spreadsheet does not hold the values the tool offered` });
       }
+      // what the scenario inserted is taken out again with Undo, like a user would, so that the rest of the soak sees the page it made
+      for (let i = 0; i < 12 && tables() > tablesAtStart; i++) { tinymce.activeEditor.undoManager.undo(); await sleep(600); }
+      if (tables() !== tablesAtStart) dataLoss.push({ context, where: 'editor', problem: 'Undo did not take the inserted spreadsheets away' });
       document.getElementById('htmlToolClose').click();
       await verify('html-tool-insert-explicit: final', true);
     },
