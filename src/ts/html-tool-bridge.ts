@@ -44,7 +44,7 @@ const wellName = (row: number, col: number): string => `${String.fromCharCode(65
 // The data builders live in the spreadsheet engine, which is loaded only where there is a sheet or an editor: the caller passes it in
 type SpreadsheetEngine = typeof import('./inline-spreadsheet');
 
-export function plateFromMessage(message: Raw, { createWellPlateSpreadsheetData, WELL_PLATE_PRESETS }: SpreadsheetEngine): SpreadsheetData | null {
+export function plateFromMessage(message: Raw, { createWellPlateSpreadsheetData, WELL_PLATE_PRESETS, colLabel }: SpreadsheetEngine): SpreadsheetData | null {
   const size = Number(message.plateSize);
   if (!WELL_PLATE_PRESETS.some(preset => preset.wells === size) || !isRecord(message.wells)) return null;
   const plate = createWellPlateSpreadsheetData(size);
@@ -70,7 +70,8 @@ export function plateFromMessage(message: Raw, { createWellPlateSpreadsheetData,
       const group = typeof well.group === 'string' ? well.group.slice(0, 80) : '';
       const color = COLOR.test(String(well.color)) ? String(well.color) : groupColors.get(group);
       if (color) {
-        cellStyles[name] = `background-color:${color}`;
+        // a cell style is keyed by the sheet's own address, column letter then row number (so well B1, row B column 1, is cell A2)
+        cellStyles[`${colLabel(col)}${row + 1}`] = `background-color:${color}`;
         if (group) usedGroups.set(group, color);
       }
       const tableRow = isRecord(message.table) && isRecord(message.table.rows) ? message.table.rows[name] : undefined;
