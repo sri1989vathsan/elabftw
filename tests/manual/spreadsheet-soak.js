@@ -43,6 +43,7 @@ async function spreadsheetSoak(options = {}) {
   };
   // The scenarios below the list above are added on lines of their own, so that parallel additions to the list merge cleanly.
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'convert-to-plate');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'resize-through-popup');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -2434,54 +2435,103 @@ async function spreadsheetSoak(options = {}) {
       if (!/0,\s*0,\s*255|#0000ff/i.test(stored(1, 2, 'color') || '')) dataLoss.push({ context, where: 'stored table', problem: 'a text colour picked live in the popup was not saved' });
       await verify('colour-live: values unchanged', true);
     },
-    // Convert to well plate (spreadsheet popup): the plate size that fits is offered, cells that would not fit are counted and need a
-    // tick, Undo conversion brings the sheet back, and after Update the stored table is a well plate (A, B, C... down; 1, 2, 3... across)
-    // holding every value at the same row and column, and the cell colour. Nothing may be lost.
+    // Convert to well plate (spreadsheet popup): the button is there only while the sheet has the exact shape of a plate (used range or
+    // sheet size, also with a label row A, B, C... and column 1, 2, 3...), live as rows and columns change, and names the plate. Converting
+    // keeps every value and fill at the same row and column (labels dropped), Undo conversion brings the sheet back, and after Update the
+    // stored table is a well plate (A, B, C... down; 1, 2, 3... across). Nothing may be lost.
     async 'convert-to-plate'() {
+      const popupOf = async uid => {
+        const dialog = await openPopupFor(uid);
+        return {
+          dialog,
+          button: dialog.querySelector('.inline-spreadsheet-convert-plate'),
+          panel: dialog.querySelector('.inline-spreadsheet-convert-plate-panel'),
+          ws: dialog.querySelector('.jss_container')?.jssWorksheet,
+          update: () => [...dialog.querySelectorAll('button')].find(b => /^Update/.test(b.textContent.trim())),
+          cancel: () => [...dialog.querySelectorAll('button')].find(b => /^Cancel/.test(b.textContent.trim())),
+        };
+      };
+      const shown = btn => !!btn && !btn.hidden && btn.getClientRects().length > 0;
+      const resize = async (dialog, rows, cols) => {
+        const input = label => [...dialog.querySelectorAll('input')].find(i => i.getAttribute('aria-label') === label);
+        input('Rows').value = String(rows); input('Columns').value = String(cols);
+        input('Rows').dispatchEvent(new Event('change', { bubbles: true })); input('Columns').dispatchEvent(new Event('change', { bubbles: true }));
+        dialog.querySelector('button[aria-label="Apply row and column count"]').click();
+        await sleep(1600);
+      };
+      const storedPlate = (uid, rows, cols, what) => {
+        const stored = tableEl(uid);
+        if (!stored || stored.getAttribute('data-spreadsheet-style') !== 'well-plate') { dataLoss.push({ context, where: 'stored table', problem: `${what}: after Update the table is not a well plate`, style: stored?.getAttribute('data-spreadsheet-style') }); return null; }
+        if (stored.rows.length !== rows + 1 || stored.rows[0].cells.length !== cols + 1) fail(`${what}: the stored plate is not ${rows} x ${cols}`, { rows: stored.rows.length - 1, cols: stored.rows[0].cells.length - 1 });
+        return (r, c) => stored.rows[r + 1]?.cells[c + 1];
+      };
+
+      // 1. a 5 x 7 sheet: not a plate shape, no button; resized live to 3 x 4 (12-well) and 4 x 6 (24-well)
       const uid = await createTable('convert to plate', { rows: 5, cols: 7 });
       if (!uid) return;
-      await typeInto(uid, 0, 0, 'a1'); await typeInto(uid, 3, 5, 'z9'); await typeInto(uid, 1, 2, 'mid');
-      const dialog = await openPopupFor(uid);
+      await typeInto(uid, 0, 0, 'a1'); await typeInto(uid, 1, 2, 'mid');
+      let { dialog, button, panel, ws, update, cancel } = await popupOf(uid);
+      if (!button || !panel) { fail('the popup has no Convert to well plate button'); cancel()?.click(); await waitPopupGone(); return; }
+      await sleep(900);
+      if (shown(button)) fail('a 5 x 7 sheet is not the shape of a plate, but Convert to well plate is shown', { text: button.textContent });
+      await resize(dialog, 3, 4);
+      if (!shown(button) || !/12-well/.test(button.textContent)) fail('after resizing to 3 x 4 the button does not offer the 12-well plate', { shown: shown(button), text: button.textContent });
+      await resize(dialog, 4, 6);
+      if (!shown(button) || !/24-well/.test(button.textContent)) fail('after resizing to 4 x 6 the button does not offer the 24-well plate', { shown: shown(button), text: button.textContent });
+      note('convert-live-resize');
       openFormatBar(dialog);
       const cellAt = (x, y) => dialog.querySelector(`td[data-x="${x}"][data-y="${y}"]`);
       const swatch = [...dialog.querySelectorAll('input[type="color"]')].find(i => i.getAttribute('aria-label') === 'Selected cell background color');
       if (swatch && cellAt(2, 1)) { press(cellAt(2, 1)); await sleep(250); swatch.value = '#ff0000'; swatch.dispatchEvent(new Event('input', { bubbles: true })); await sleep(900); }
-      const button = dialog.querySelector('.inline-spreadsheet-convert-plate');
-      const panel = dialog.querySelector('.inline-spreadsheet-convert-plate-panel');
-      const button2 = name => [...panel.querySelectorAll('button')].find(b => b.textContent.trim() === name);
-      if (!button || !panel) { fail('the popup has no Convert to well plate button'); [...dialog.querySelectorAll('button')].find(b => /^Cancel/.test(b.textContent.trim()))?.click(); await waitPopupGone(); return; }
-      button.click(); await sleep(300);
-      const size = panel.querySelector('select');
-      if (panel.hidden || !size) { fail('Convert to well plate did not open its panel'); return; }
-      if (size.value !== '24') dataLoss.push({ context, where: 'convert panel', problem: `4 rows x 6 columns of data should offer the 24-well plate, not ${size.value}` });
-      if (button2('Convert')?.disabled) fail('Convert is disabled although the data fits');
-      size.value = '6'; size.dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);
-      if (!/not fit/.test(panel.textContent) || !button2('Convert')?.disabled) fail('a plate that is too small gave no warning, or Convert stayed enabled without the tick', { panel: panel.textContent.slice(0, 160) });
-      size.value = '24'; size.dispatchEvent(new Event('change', { bubbles: true })); await sleep(150);
-      button2('Convert').click(); await sleep(1200);
+      ({ button, panel } = { button: dialog.querySelector('.inline-spreadsheet-convert-plate'), panel: dialog.querySelector('.inline-spreadsheet-convert-plate-panel') });
+      button.click(); await sleep(1300);
       const select = dialog.querySelector('select[aria-label="Spreadsheet layout"]');
-      if (select?.value !== 'plate-24' || !button.hidden) fail('after converting the layout is not the 24-well plate or the Convert button is still shown', { layout: select?.value });
-      const converted = dialog.querySelectorAll('.jss_worksheet tbody tr').length;
-      if (converted !== 4) fail('the converted plate popup does not have 4 rows', { rows: converted });
       const value = (x, y) => cellAt(x, y)?.textContent.trim();
-      if (value(0, 0) !== 'a1' || value(5, 3) !== 'z9' || value(2, 1) !== 'mid') dataLoss.push({ context, where: 'popup after converting', problem: 'cell contents moved or were lost', have: [value(0, 0), value(5, 3), value(2, 1)].join('|') });
+      if (select?.value !== 'plate-24' || shown(button)) fail('after converting the layout is not the 24-well plate or the button is still shown', { layout: select?.value });
+      if (value(0, 0) !== 'a1' || value(2, 1) !== 'mid') dataLoss.push({ context, where: 'popup after converting', problem: 'cell contents moved or were lost', have: [value(0, 0), value(2, 1)].join('|') });
       if (!/255,\s*0,\s*0/.test(getComputedStyle(cellAt(2, 1)).backgroundColor)) fail('the red fill of a cell did not come along when converting');
-      button2('Undo conversion')?.click(); await sleep(1200);
-      if (select?.value !== 'custom' || dialog.querySelectorAll('.jss_worksheet tbody tr').length !== 5 || value(5, 3) !== 'z9' || button.hidden) dataLoss.push({ context, where: 'popup after Undo conversion', problem: 'the original spreadsheet did not come back', rows: dialog.querySelectorAll('.jss_worksheet tbody tr').length });
+      [...panel.querySelectorAll('button')].find(b => b.textContent.trim() === 'Undo conversion')?.click(); await sleep(1500);
+      if (select?.value !== 'custom' || dialog.querySelectorAll('.jss_worksheet tbody tr').length !== 4 || value(0, 0) !== 'a1' || !shown(button)) dataLoss.push({ context, where: 'popup after Undo conversion', problem: 'the original spreadsheet did not come back or the button did not return', rows: dialog.querySelectorAll('.jss_worksheet tbody tr').length });
       note('convert-undone');
-      button.click(); await sleep(300);
-      button2('Convert').click(); await sleep(1200);
-      [...dialog.querySelectorAll('button')].find(b => /^Update/.test(b.textContent.trim()))?.click();
+      button.click(); await sleep(1300);
+      update().click();
       await waitPopupGone(); await sleep(config.settleMs);
-      const grid = Array.from({ length: 4 }, () => Array.from({ length: 6 }, () => ''));
-      grid[0][0] = 'a1'; grid[3][5] = 'z9'; grid[1][2] = 'mid';
+      const grid = Array.from({ length: 4 }, () => Array.from({ length: 6 }, () => '')); grid[0][0] = 'a1'; grid[1][2] = 'mid';
       models.set(uid, { label: 'convert to plate', grid, plate: true });
-      const stored = tableEl(uid);
-      if (!stored || stored.getAttribute('data-spreadsheet-style') !== 'well-plate') { dataLoss.push({ context, where: 'stored table', problem: 'after Update the table is not a well plate', style: stored?.getAttribute('data-spreadsheet-style') }); return; }
-      const cell = (r, c) => stored.rows[r + 1]?.cells[c + 1];
-      if (cell(0, 0)?.textContent.trim() !== 'a1' || cell(3, 5)?.textContent.trim() !== 'z9' || cell(1, 2)?.textContent.trim() !== 'mid') dataLoss.push({ context, where: 'stored table', problem: 'values are not at the same row and column in the plate' });
-      if (!/255,\s*0,\s*0|#ff0000/i.test(cell(1, 2)?.style.backgroundColor || '')) dataLoss.push({ context, where: 'stored table', problem: 'the cell fill did not survive converting' });
-      await plateCheck(uid, 'convert-to-plate');
+      let cell = storedPlate(uid, 4, 6, 'convert-to-plate');
+      if (cell) {
+        if (cell(0, 0)?.textContent.trim() !== 'a1' || cell(1, 2)?.textContent.trim() !== 'mid') dataLoss.push({ context, where: 'stored table', problem: 'values are not at the same row and column in the plate' });
+        if (!/255,\s*0,\s*0|#ff0000/i.test(cell(1, 2)?.style.backgroundColor || '')) dataLoss.push({ context, where: 'stored table', problem: 'the cell fill did not survive converting' });
+        await plateCheck(uid, 'convert-to-plate');
+      }
+
+      // 2. a 9 x 13 sheet with the plate's labels: detected as the 96-well plate, the labels are dropped
+      const uid2 = await createTable('labelled sheet', { rows: 9, cols: 13 });
+      if (!uid2) return;
+      ({ dialog, button, ws, update } = await popupOf(uid2));
+      await sleep(900);
+      if (shown(button)) fail('an unlabelled empty 9 x 13 sheet must not be offered as a plate', { text: button.textContent });
+      for (let c = 1; c <= 12; c++) ws.setValueFromCoords(c, 0, String(c), true);
+      for (let r = 1; r <= 8; r++) ws.setValueFromCoords(0, r, String.fromCharCode(64 + r), true);
+      ws.setValueFromCoords(1, 1, 'x1', true); ws.setValueFromCoords(12, 8, 'y9', true);
+      await sleep(1400);
+      if (!shown(button) || !/96-well/.test(button.textContent)) fail('a 9 x 13 sheet with labels A-H and 1-12 is not detected as a 96-well plate', { shown: shown(button), text: button.textContent });
+      note('convert-labelled-detected');
+      // a label column that is not A, B, C... is data, not labels: no match
+      ws.setValueFromCoords(0, 3, 'Q', true); await sleep(1300);
+      if (shown(button)) fail('a sheet whose first column is not A, B, C... was still offered as a labelled plate');
+      ws.setValueFromCoords(0, 3, 'C', true); await sleep(1300);
+      if (!shown(button)) fail('the button did not come back after the labels were fixed');
+      button.click(); await sleep(1300);
+      update().click();
+      await waitPopupGone(); await sleep(config.settleMs);
+      const grid2 = Array.from({ length: 8 }, () => Array.from({ length: 12 }, () => '')); grid2[0][0] = 'x1'; grid2[7][11] = 'y9';
+      models.set(uid2, { label: 'labelled sheet', grid: grid2, plate: true });
+      cell = storedPlate(uid2, 8, 12, 'convert-to-plate labelled');
+      if (cell) {
+        if (cell(0, 0)?.textContent.trim() !== 'x1' || cell(7, 11)?.textContent.trim() !== 'y9') dataLoss.push({ context, where: 'stored table', problem: 'labelled sheet: values are not where the plate wells are, or the labels were kept as data' });
+        await plateCheck(uid2, 'convert-to-plate labelled');
+      }
       await save();
       await verify('convert-to-plate: saved', true);
     },

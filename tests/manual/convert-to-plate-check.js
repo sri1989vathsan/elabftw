@@ -4,10 +4,10 @@
  *   node tests/manual/convert-to-plate-check.js [base-url]      (default http://localhost:8973; inventory: http://inventory.localhost:8975)
  *
  * Needs the app running with the build you want to test, its dev proxy, headless Google Chrome, and the test account of TEST-ACCOUNTS.md.
- * Static part (no app needed, always run): the source has the button, the size planning, the "does not fit" warning, Undo conversion,
- * and a What's new entry. Browser part: logs in, creates a scratch experiment, opens it in edit mode, runs the soak scenario
- * `convert-to-plate` (a 5 x 7 sheet with values and a red cell becomes a 24-well plate: size offered, too-small warning, Undo conversion,
- * Update, stored plate holds values and colour at the same row and column, save and reload keep it) and then prints the experiment page
+ * Static part (no app needed, always run): the source has the hidden button, the shape detection, Undo conversion and a What's new entry. Browser part: logs in, creates a scratch experiment, opens it in edit mode, runs the soak scenario
+ * `convert-to-plate` (no button on a 5 x 7 sheet; it appears live when resized to 3 x 4 / 4 x 6 and names the plate; converting, Undo conversion,
+ * Update; a 9 x 13 sheet with labels A-H / 1-12 is a 96-well plate with the labels dropped; stored plates hold values and colour at the same
+ * row and column, save and reload keep them) and then prints the experiment page
  * to PDF to see that the converted values are in it. The scratch experiment is deleted. Exit code 1 on any problem.
  * Add --static to skip the browser part.
  */
@@ -25,11 +25,11 @@ const log = m => { if (process.env.DEBUG) console.error(`[${new Date().toISOStri
 const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail: ok ? undefined : detail }); };
 
 const src = read('src/ts/inline-spreadsheet.ts');
-check('S1 a Convert to well plate button exists', /Convert to well plate…/.test(src) && /inline-spreadsheet-convert-plate/.test(src), 'missing');
-check('S2 the plate size is planned from the data', /export function planPlateConversion/.test(src) && /holds\[0\]/.test(src), 'missing');
-check('S3 cells that do not fit are counted and need a tick', /plateConversionLoss/.test(src) && /would not fit/.test(src) && /Cut off the cells that do not fit/.test(src), 'missing');
-check('S4 Undo conversion restores the sheet', /Undo conversion/.test(src) && /beforePlateConversion/.test(src), 'missing');
-check('S5 rows and columns map one to one (same row and column index)', /source\.data\[row\]\?\.\[col\]/.test(src), 'mapping changed');
+check('S1 a Convert to well plate button exists and starts hidden', /inline-spreadsheet-convert-plate/.test(src) && /convertPlateBtn\.hidden = true/.test(src), 'missing');
+check('S2 the plate is detected from the sheet\'s shape (used range, sheet size, label row and column)', /export function detectWellPlate/.test(src) && /hasPlateLabels/.test(src), 'missing');
+check('S3 the button names the detected plate and is shown only on a match', /Convert to \$\{match\.wells\}-well plate…/.test(src) && /convertPlateBtn\.hidden = match === null/.test(src), 'missing');
+check('S4 the match is looked at again while the popup is open, and Undo conversion restores the sheet', /window\.setInterval\(refreshConvertPlate/.test(src) && /Undo conversion/.test(src) && /beforePlateConversion/.test(src), 'missing');
+check('S5 no size picker or cut-off box any more; the label row and column are dropped (offset)', !/Cut off the cells that do not fit/.test(src) && /source\.data\[row \+ offset\]\?\.\[col \+ offset\]/.test(src), 'old flow or mapping changed');
 check('S6 the soak has a convert-to-plate scenario', /async 'convert-to-plate'\(\)/.test(read('tests/manual/spreadsheet-soak.js')), 'missing');
 check('S7 What\'s new entry exists', /"convert-sheet-to-well-plate"/.test(read('src/whats-new.json')), 'missing');
 
@@ -58,15 +58,15 @@ async function browserPart() {
     await sleep(1500);
     await chrome.nav(`${base}/experiments.php?mode=view&id=${id}`);
     await sleep(2500);
-    const view = await chrome.js(`const text = document.body.innerText; return { a1: /a1/.test(text), z9: /z9/.test(text), mid: /mid/.test(text) }`);
-    check('B3 after save and reload the view page shows the converted values', view.a1 && view.z9 && view.mid, JSON.stringify(view));
+    const view = await chrome.js(`const text = document.body.innerText; return { a1: /a1/.test(text), y9: /y9/.test(text), mid: /mid/.test(text) }`);
+    check('B3 after save and reload the view page shows the converted values', view.a1 && view.y9 && view.mid, JSON.stringify(view));
     const pdf = await chrome.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
     const file = path.join(require('os').tmpdir(), `convert-to-plate-${id}.pdf`);
     fs.writeFileSync(file, Buffer.from(pdf.data, 'base64'));
     let text = '';
     try { text = execFileSync('pdftotext', [file, '-'], { encoding: 'utf8' }); } catch { text = null; }
     if (text === null) results.push({ name: 'B4 printed page holds the converted values (pdftotext not installed: skipped)', ok: true });
-    else check('B4 the printed page holds the converted values', /a1/.test(text) && /z9/.test(text) && /mid/.test(text), text.slice(0, 300));
+    else check('B4 the printed page holds the converted values', /a1/.test(text) && /y9/.test(text) && /mid/.test(text), text.slice(0, 300));
     fs.rmSync(file, { force: true });
   } finally {
     if (id > 0) { try { await api('DELETE', `experiments/${id}`); } catch { /* scratch only */ } }

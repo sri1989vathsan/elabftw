@@ -115,7 +115,7 @@ popup-write-mismatch, recovery-copy), and `samples` (one per step: time, memory,
 - Menu elements left in the page may not be more than the number of grids plus 2.
 - Steps that ran while the page was hidden are not counted.
 
-## 4. The scenarios (28, each is a way of working)
+## 4. The scenarios (29, each is a way of working)
 
 Default order. The year is 2026; the date is when the scenario was added (from the history of the script).
 
@@ -149,7 +149,8 @@ Default order. The year is 2026; the date is when the scenario was added (from t
 | 26 | `formulas-and-structure` | 25 Oct | a 7x7 table with formulas (`=A1+1`, `=A1+B1`, `=SUM(A1:B1)`, `=A1*2`, `=A2*2`); 14 rounds of inserts, multi-deletes and typing | a formula cell never loses its formula; rewritten references accepted |
 | 26b | `html-tool-bridge-read` | 25 Nov | a 6x5 table with numbers, text and a formula in the editor; the HTML tools bridge (tool "Bridge check driver", installed by `html-tool-bridge-check.js`) is asked for `get-entry` after the fill and after each of three row/column inserts or deletes | the tool getting a different table than the editor holds, a formula given as `=...` instead of its result, the text not being the editor's, or the asking changing the editor; skipped when the driver tool is not installed |
 | 27 | `mixed` | 15 Oct (steps added 24 and 25 Oct) | three tables, then a random session (see below), 30 rounds | chaos: any order of steps |
-| 27b | `convert-to-plate` | 25 Nov | a 5x7 sheet with three values and a red cell: the popup's Convert to well plate offers the 24-well plate, warns when a smaller one is picked, Undo conversion brings the sheet back, Update stores a well plate with every value at the same row and column and the fill; saved | converting a sheet to a plate losing, moving or recolouring cells; the stored table not being a plate. Also run alone by `convert-to-plate-check.js` (adds a reload and a print-to-PDF check) |
+| 27b | `convert-to-plate` | 25 Nov (rewritten 25 Nov: shape detection) | a 5x7 sheet has no Convert button; resized live to 3x4 and 4x6 it offers the 12- and 24-well plate; converting keeps values and a red fill, Undo conversion brings the sheet back, Update stores a well plate; then a 9x13 sheet with labels A-H and 1-12 is a 96-well plate (labels dropped), a wrong label hides the button again | the button only on exact plate shapes and live; converting losing, moving or recolouring cells; labels kept as data; the stored table not being a plate. Also run alone by `convert-to-plate-check.js` (adds a reload and a print-to-PDF check) |
+| 27c | `resize-through-popup` | 25 Nov | resizing through the popup's Rows and Columns boxes: inserts 20x30 and 50x20 sheets; on a sheet with data, a red fill and a 230 px column: typing + Apply (grow), spinner arrows + Apply, empty and fractional values, shrink, Undo, 500 is set to 400 and says so, Update, save (reload checks the record); a well plate keeps its boxes locked. Also run alone by `spreadsheet-resize-check.js` | a sheet that cannot be enlarged or loses data, fills or widths when resized; a silent snap to 400; plate boxes unlocked. Merged cells are not covered |
 
 ## 5. The mixed session
 
@@ -199,6 +200,7 @@ From the history of the script (newest first, grouped).
 - 25 Nov: `html-tool-bridge-read` (the tables a tool gets from `get-entry` equal the editor's); `node tests/manual/html-tool-bridge-check.js [base-url]` runs the whole bridge check.
 - 4 Nov: Enter while editing is expected to move to the next row, as since 27 October.
 - 25 Nov: `convert-to-plate` (Convert to well plate in the spreadsheet popup); `node tests/manual/convert-to-plate-check.js [base-url]` runs it alone with a reload and a PDF check.
+- 25 Nov: `resize-through-popup` (resizing through the popup's size boxes); `node tests/manual/spreadsheet-resize-check.js [base-url]` runs it alone.
 
 **Late October**
 - 25 Oct: `undo-redo`, `copy-table-format`, `drag-select`, `formulas-and-structure`, `default-border-apply` (border colour on neighbouring edges) and the chaotic
