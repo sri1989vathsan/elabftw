@@ -94,7 +94,7 @@ export function plateFromMessage(message: Raw, { createWellPlateSpreadsheetData,
 }
 
 /** A data table from a message; null when the message is not usable. */
-export function tableFromMessage(message: Raw, { emptySpreadsheetData }: SpreadsheetEngine): SpreadsheetData | null {
+export function tableFromMessage(message: Raw, { emptySpreadsheetData, colLabel }: SpreadsheetEngine): SpreadsheetData | null {
   if (!Array.isArray(message.columns) || !Array.isArray(message.rows)) return null;
   const columns = message.columns.map(column => text(column, 120)).slice(0, 100);
   const rows = message.rows.slice(0, 399).map(row => (Array.isArray(row) ? row.map(cell => text(cell, 2000)).slice(0, 100) : []));
@@ -107,6 +107,8 @@ export function tableFromMessage(message: Raw, { emptySpreadsheetData }: Spreads
     sheet.data[index + 1] = Array.from({ length: width }, (_, col) => row[col] ?? '');
   });
   if (header) {
+    // the header row is bold on a light band, in the editor and in the view (the grid shows the first row as an ordinary row otherwise)
+    sheet.cellStyles = Object.fromEntries(Array.from({ length: width }, (_, col) => [`${colLabel(col)}1`, 'font-weight:700;background-color:#e9ecef;color:#212529']));
     sheet.colWidths = Object.fromEntries(Array.from({ length: width }, (_, col) => {
       const longest = Math.max(...sheet.data.map(row => String(row[col] ?? '').length));
       return [String(col), Math.min(Math.max(Math.round(longest * 7.5 + 30), 70), 320)];
