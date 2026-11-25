@@ -9,6 +9,8 @@ window.addEventListener('message', function (e) {
   if (e.data.drive === 1) {
     var id = e.data.id, type = e.data.type, payload = e.data.payload || {};
     var requestId = 'drv-' + id;
+    // inserts get no answer from the page: send and report at once
+    if (/^insert-/.test(type)) { window.parent.postMessage(Object.assign({ elabftw: 1, type: type }, payload), '*'); window.parent.postMessage({ driven: 1, id: id, reply: { sent: true } }, '*'); return; }
     var timer = setTimeout(function () { window.parent.postMessage({ driven: 1, id: id, reply: null }, '*'); }, 8000);
     function onReply(r) {
       if (r.source !== window.parent || !r.data || r.data.elabftw !== 1 || r.data.requestId !== requestId) return;

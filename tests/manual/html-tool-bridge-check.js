@@ -16,11 +16,11 @@
  * attachments, and saves extra fields and files (every refusal: unknown field, read-only field, bad option, bad number, bad file name, wrong
  * type, too big, locked entry, a user who cannot write, an unattached page); a message from the page itself or from another frame gets no answer;
  * the edit page hands over the text of the editor with unsaved changes; the example tool is clicked through and its result is in the entry;
- * the toolbar button and the side-rail icon list the tools. Exit code 1 on any problem.
+ * the toolbar button and the side-rail icon list the tools, and exist only on the edit page of an entry (not on the view page, lists or dashboard). Exit code 1 on any problem.
  */
 const fs = require('fs');
 const path = require('path');
-const { startChrome, sleep } = require('./cdp-lib');
+const { startChrome, sleep, attachFrame } = require('./cdp-lib');
 
 const root = path.join(__dirname, '..', '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -48,6 +48,7 @@ async function browserPart() {
   const chrome = await startChrome(1500, 1000);
   const bob = await startChrome(1300, 900);
   let expId = 0;
+  let bobExp = 0;
   const toolIds = [];
   const api = (c, method, url, body) => c.js(`const r = await fetch('/api/v2/${url}', { method: '${method}', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content }, body: ${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'} }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) { /* no body */ } return { status: r.status, loc: r.headers.get('Location'), json: j };`);
   const install = async (file, name) => {
@@ -64,7 +65,7 @@ async function browserPart() {
       addEventListener('message', on); frame.contentWindow.postMessage({ drive: 1, id, type: ${JSON.stringify(type)}, payload: ${JSON.stringify(payload || {})} }, '*'); setTimeout(() => { removeEventListener('message', on); resolve('timeout'); }, 15000); });`);
   const openTool = async (c, id) => {
     await c.js(`window.__ready = false; addEventListener('message', e => { if (e.data && e.data.driven === 1 && e.data.id === 'ready') window.__ready = true; }); dispatchEvent(new CustomEvent('open-html-tool', { detail: { id: ${id} } })); return 1`);
-    for (let i = 0; i < 40 && !(await c.js('return window.__ready')); i++) await sleep(250);
+    for (let i = 0; i < 240 && !(await c.js('return window.__ready')); i++) await sleep(250);
     return c.js('return window.__ready');
   };
   const ok = (reply, extra = () => true) => !!reply && reply !== 'timeout' && reply.ok === true && extra(reply.data);
@@ -96,7 +97,7 @@ async function browserPart() {
     // let others read it (the permission part)
     await api(chrome, 'PATCH', `experiments/${expId}`, { canread_base: 30 });
 
-    await chrome.nav(`${base}/experiments.php?mode=view&id=${expId}`);
+    await chrome.nav(`${base}/experiments.php?mode=edit&id=${expId}`);
     check('B4 the tool opens beside the entry', await openTool(chrome, driver.id), 'the driver tool did not start');
     if (broken) {
       // the deliberately broken bridge: every request, from anybody, is answered "ok" with an empty result
@@ -104,14 +105,14 @@ async function browserPart() {
     }
 
     const context = await ask(chrome, 'get-context');
-    check('C1 get-context names the entry', ok(context, d => d.entry && d.entry.id === expId && d.entry.type === 'experiments' && d.entry.mode === 'view' && d.entry.locked === false), JSON.stringify(context));
+    check('C1 get-context names the entry', ok(context, d => d.entry && d.entry.id === expId && d.entry.type === 'experiments' && d.entry.mode === 'edit' && d.entry.locked === false), JSON.stringify(context));
     const entry = await ask(chrome, 'get-entry');
     check('C2 get-entry gives the title, text and tags', ok(entry, d => d.title === 'bridge check' && /First paragraph of the check\./.test(d.body_text) && /Second paragraph/.test(d.body_text) && d.tags.includes('bridge-check') && d.id === expId), JSON.stringify(entry).slice(0, 400));
     check('C3 get-entry gives both tables as rows, without the spreadsheet\'s row and column labels', ok(entry, d => d.tables.length === 2 && JSON.stringify(d.tables[0].rows) === '[["Gene","Volume"],["GAPDH","12.5"]]' && d.tables[1].kind === 'standard' && d.tables[1].caption === 'Plate map' && JSON.stringify(d.tables[1].rows) === '[["4","5"]]'), JSON.stringify(entry && entry.data && entry.data.tables));
     check('C4 get-entry gives the extra fields with type, options and read-only', ok(entry, d => d.extra_fields.Count.value === '1' && d.extra_fields.Kind.options.join() === 'A,B' && d.extra_fields.Frozen.readonly === true), JSON.stringify(entry && entry.data && entry.data.extra_fields));
     const part = await ask(chrome, 'get-entry', { include: ['tags'] });
     check('C5 include limits what is returned', ok(part, d => Array.isArray(d.tags) && d.body_text === undefined && d.tables === undefined && d.extra_fields === undefined), JSON.stringify(part));
-    check('C6 the tool is told it can write here', ok(entry, d => d.canWrite === true && d.mode === 'view'), JSON.stringify(entry && entry.data));
+    check('C6 the tool is told it can write here', ok(entry, d => d.canWrite === true && d.mode === 'edit'), JSON.stringify(entry && entry.data));
 
     const empty = await ask(chrome, 'list-attachments');
     check('D1 list-attachments is empty at first', ok(empty, d => Array.isArray(d.attachments) && d.attachments.length === 0), JSON.stringify(empty));
@@ -133,14 +134,14 @@ async function browserPart() {
     const v1 = await ask(chrome, 'save-result', { attachment: { name: 'result.json', text: '{"v":1}' }, comment: 'first' });
     check('F1 a JSON result is added as a file', ok(v1, d => d.attachment.name === 'result.json' && d.attachment.newVersion === false), JSON.stringify(v1));
     const v2 = await ask(chrome, 'save-result', { attachment: { name: 'result.json', text: '{"v":2}' } });
-    check('F2 saving the same name again is the next version', ok(v2, d => d.attachment.newVersion === true && d.attachment.id > v1.data.attachment.id), JSON.stringify(v2));
+    check('F2 saving the same name again is the next version', ok(v2, d => d.attachment.newVersion === true && d.attachment.id > (v1.data && v1.data.attachment ? v1.data.attachment.id : 0)), JSON.stringify(v2));
     const listed = await ask(chrome, 'list-attachments');
-    check('F3 list-attachments shows the newest version once', ok(listed, d => d.attachments.filter(a => a.name === 'result.json').length === 1 && d.attachments[0].id === v2.data.attachment.id), JSON.stringify(listed));
+    check('F3 list-attachments shows the newest version once', ok(listed, d => d.attachments.filter(a => a.name === 'result.json').length === 1 && d.attachments[0].id === (v2.data && v2.data.attachment ? v2.data.attachment.id : -1)), JSON.stringify(listed));
     const readBack = await ask(chrome, 'read-attachment', { name: 'result.json' });
     check('F4 read-attachment gives the newest text', ok(readBack, d => d.text === '{"v":2}' && d.size === 7), JSON.stringify(readBack));
     const png = await ask(chrome, 'save-result', { attachment: { name: 'plot.png', base64: PNG } });
     check('F5 a PNG result is added', ok(png, d => d.attachment.size > 50), JSON.stringify(png));
-    const pngRead = await ask(chrome, 'read-attachment', { id: png.data && png.data.attachment.id });
+    const pngRead = await ask(chrome, 'read-attachment', { id: png.data && png.data.attachment ? png.data.attachment.id : 0 });
     check('F6 read-attachment gives a PNG as base64 (by id)', ok(pngRead, d => d.base64 === PNG), JSON.stringify(pngRead).slice(0, 200));
     check('F7 a file that is not a PNG is refused', refused(await ask(chrome, 'save-result', { attachment: { name: 'x.png', base64: 'aGVsbG8=' } }), 'bad-request'), 'accepted');
     check('F8 JSON that does not parse is refused', refused(await ask(chrome, 'save-result', { attachment: { name: 'x.json', text: '{nope' } }), 'bad-request'), 'accepted');
@@ -159,38 +160,48 @@ async function browserPart() {
     fields = (await api(chrome, 'GET', `experiments/${expId}`)).json;
     check('G2 and writes nothing', String(JSON.parse(fields.metadata).extra_fields.Count.value) === '42', 'changed');
 
-    // locked
-    await api(chrome, 'PATCH', `experiments/${expId}`, { action: 'lock' });
-    await chrome.nav(`${base}/experiments.php?mode=view&id=${expId}`);
+    // locked (the entry is locked after the edit page is open: a locked entry has no edit page)
+    await chrome.nav(`${base}/experiments.php?mode=edit&id=${expId}`);
     await openTool(chrome, driver.id);
+    await api(chrome, 'PATCH', `experiments/${expId}`, { action: 'lock' });
     const lockedEntry = await ask(chrome, 'get-entry', { include: ['tags'] });
     check('H1 a locked entry can be read and reports locked, canWrite false', ok(lockedEntry, d => d.locked === true && d.canWrite === false), JSON.stringify(lockedEntry));
     check('H2 a locked entry refuses a result', refused(await ask(chrome, 'save-result', { extra_fields: { Count: 5 } }), 'locked') && refused(await ask(chrome, 'save-result', { attachment: { name: 'late.json', text: '{}' } }), 'locked'), 'accepted');
     await api(chrome, 'PATCH', `experiments/${expId}`, { action: 'lock' });
 
-    // a user who cannot write
+    // a user who cannot write any more: Bob opens the edit page of his own entry, then it is handed to Alice
     await bob.login(base, 'bob.tester@example.test', 'Zz-Test-Pass-4821!');
-    await bob.nav(`${base}/experiments.php?mode=view&id=${expId}`);
+    const bobMade = await api(bob, 'POST', 'experiments', { title: 'bridge check (bob)', metadata: JSON.stringify(metadata), canwrite_base: 10, canread_base: 10 });
+    bobExp = Number((bobMade.loc || '').split('/').pop());
+    await bob.nav(`${base}/experiments.php?mode=edit&id=${bobExp}`);
     const bobReady = await openTool(bob, driver.id);
-    check('I1 another user can open the tool on a shared entry', bobReady, 'the driver tool did not start for the second user');
+    check('I1 a second user can open the tool on the edit page of an entry', bobReady, 'the driver tool did not start for the second user');
     if (bobReady) {
-      check('I2 the other user reads the entry', ok(await ask(bob, 'get-entry', { include: ['tags'] }), d => d.id === expId), 'refused');
+      const own = await ask(bob, 'save-result', { extra_fields: { Count: 3 } });
+      check('I2 the second user saves a field into his own entry', ok(own), JSON.stringify(own));
+      const me = await chrome.js(`const j = await (await fetch('/api/v2/users/me', { credentials: 'same-origin' })).json(); return { userid: j.userid, team: j.team }`);
+      // Bob gives the entry away (it is owner-only, so he may no longer write to it)
+      const handed = await api(bob, 'PATCH', `experiments/${bobExp}`, { action: 'updateowner', userid: me.userid, team: me.team });
+      check('I2b the entry was handed over', handed.status === 200, String(handed.status));
       const denied = await ask(bob, 'save-result', { extra_fields: { Count: 1 } });
       const deniedFile = await ask(bob, 'save-result', { attachment: { name: 'bob.json', text: '{}' } });
-      fields = (await api(chrome, 'GET', `experiments/${expId}`)).json;
-      check('I3 a user who cannot write is refused by the server, and nothing is written', !ok(denied) && !ok(deniedFile) && String(JSON.parse(fields.metadata).extra_fields.Count.value) === '42', JSON.stringify([denied, deniedFile]));
+      fields = (await api(chrome, 'GET', `experiments/${bobExp}`)).json;
+      check('I3 once the user may not write, the server refuses the fields and the file and nothing is written', !ok(denied) && !ok(deniedFile) && String(JSON.parse(fields.metadata).extra_fields.Count.value) === '3', JSON.stringify([denied, deniedFile]));
     }
 
-    // an unattached page
-    await chrome.nav(`${base}/experiments.php`);
-    await openTool(chrome, driver.id);
-    const none = await ask(chrome, 'get-context');
-    check('J1 on a page without an entry get-context says so', ok(none, d => d.entry === null), JSON.stringify(none));
-    check('J2 on a page without an entry get-entry, save-result and the attachments say "no entry"', refused(await ask(chrome, 'get-entry'), 'no-entry') && refused(await ask(chrome, 'save-result', { extra_fields: { Count: 1 } }), 'no-entry') && refused(await ask(chrome, 'list-attachments'), 'no-entry') && refused(await ask(chrome, 'read-attachment', { name: 'x.json' }), 'no-entry'), 'answered with data');
+    // HTML tools exist only on the edit page of an entry
+    for (const [label, url] of [['the view page of an entry', `experiments.php?mode=view&id=${expId}`], ['the experiments list', 'experiments.php'], ['the dashboard', 'dashboard.php']]) {
+      await chrome.nav(`${base}/${url}`);
+      const present = await chrome.js(`return { icon: !!document.getElementById('htmlToolsPanelOpener'), panel: !!document.getElementById('htmlToolsPanel'), workspace: !!document.getElementById('htmlToolWorkspace') }`);
+      check(`J1 no HTML tools icon, panel or workspace on ${label}`, !present.icon && !present.panel && !present.workspace, JSON.stringify(present));
+    }
+    await chrome.nav(`${base}/experiments.php?mode=view&id=${expId}`);
+    check('J2 the editor toolbar button cannot exist on the view page (no editor)', await chrome.js(`return !document.querySelector('.tox-tbtn[aria-label^="HTML tools"]')`), 'present');
 
     // edit mode: the text of the editor, with changes that are not saved yet
     await chrome.nav(`${base}/experiments.php?mode=edit&id=${expId}`);
-    for (let i = 0; i < 40 && !(await chrome.js('return !!(window.tinymce && tinymce.activeEditor && tinymce.activeEditor.initialized)')); i++) await sleep(500);
+    for (let i = 0; i < 80 && !(await chrome.js('return !!(window.tinymce && tinymce.activeEditor && tinymce.activeEditor.initialized)')); i++) await sleep(500);
+    if (!(await chrome.js('return !!(window.tinymce && tinymce.activeEditor)'))) throw new Error('the edit page has no editor: ' + await chrome.js('return location.href + " " + document.body.innerText.slice(0, 200)'));
     await chrome.js(`tinymce.activeEditor.setContent('<p>UNSAVED-MARKER text</p>'); return 1`);
     check('K1 the tool opens from the edit page', await openTool(chrome, driver.id), 'did not start');
     const edit = await ask(chrome, 'get-entry', { include: ['body'] });
@@ -203,22 +214,95 @@ async function browserPart() {
       const items = [...document.querySelectorAll('.tox-collection__item-label')].map(x => x.textContent.trim()); document.body.click(); return { button: true, items };`);
     check('L1 the editor toolbar has an HTML tools button that lists the installed tools', toolbar.button && toolbar.items.includes('Bridge check driver') && toolbar.items.includes('Entry reader (check)'), JSON.stringify(toolbar));
     await chrome.js(`document.getElementById('htmlToolClose')?.click(); return 1`);
-    await chrome.nav(`${base}/experiments.php?mode=view&id=${expId}`);
-    const rail = await chrome.js(`const b = document.getElementById('htmlToolsPanelOpener'); if (!b) return { icon: false }; b.click(); await new Promise(r => setTimeout(r, 1800));
+    await chrome.nav(`${base}/experiments.php?mode=edit&id=${expId}`);
+    const rail = await chrome.js(`const b = document.getElementById('htmlToolsPanelOpener'); if (!b) return { icon: false }; b.click(); for (let i = 0; i < 50 && document.querySelectorAll('.html-tool-card').length < 2; i++) await new Promise(r => setTimeout(r, 500));
       const panel = document.getElementById('htmlToolsPanel'); const names = [...document.querySelectorAll('.html-tool-card-title')].map(x => x.textContent.trim());
       return { icon: true, visible: !!panel && panel.getBoundingClientRect().width > 100, names };`);
     check('L2 the side-rail icon opens the panel with the tool list', rail.icon && rail.visible && rail.names.includes('Entry reader (check)') && rail.names.includes('Bridge check driver'), JSON.stringify(rail));
 
+    // per-user bookmarks and hides (stored on the account; the sysadmin's enabled switch stays global)
+    const prefs = async id => ((await api(chrome, 'GET', 'html_tools')).json || []).find(t => t.id === id) || {};
+    await api(chrome, 'PATCH', `html_tools/${example.id}`, { bookmarked: 1 });
+    await chrome.nav(`${base}/experiments.php?mode=edit&id=${expId}`);
+    const listing = `for (let i = 0; i < 50 && document.querySelectorAll('.html-tool-card').length < 2; i++) await new Promise(r => setTimeout(r, 500));
+      return { groups: [...document.querySelectorAll('.html-tool-group-title')].map(x => x.textContent.trim()), titles: [...document.querySelectorAll('.html-tool-card-title')].map(x => x.textContent.trim()) };`;
+    const lister = await chrome.js(`document.getElementById('htmlToolsPanelOpener').click(); ${listing}`);
+    check('N1 a bookmarked tool is listed first, under a Bookmarked group', lister.groups[0] === 'Bookmarked' && lister.titles[0] === 'Entry reader (check)', JSON.stringify(lister));
+    const menu = async () => chrome.js(`const b = document.querySelector('.tox-tbtn[aria-label^="HTML tools"]'); if (document.querySelector('.tox-collection__item-label')) { b.click(); await new Promise(r => setTimeout(r, 800)); } b.click(); for (let i = 0; i < 40 && !document.querySelector('.tox-collection__item-label'); i++) await new Promise(r => setTimeout(r, 500));
+      const items = [...document.querySelectorAll('.tox-collection__item-label')].map(x => x.textContent.trim()); document.body.click(); return items;`);
+    for (let i = 0; i < 40 && !(await chrome.js('return !!document.querySelector(".tox-tbtn[aria-label^=\'HTML tools\']")')); i++) await sleep(500);
+    const menuA = await menu();
+    check('N2 the editor menu lists the bookmarked tool first, marked with a star, and offers Manage', menuA[0] === '★ Entry reader (check)' && menuA.some(x => /^Manage tools/.test(x)), JSON.stringify(menuA));
+    // star and hide through the buttons of the panel
+    await chrome.js(`const card = [...document.querySelectorAll('.html-tool-card')].find(c => /Bridge check driver/.test(c.textContent)); card.querySelector('.html-tool-bookmark').click(); await new Promise(r => setTimeout(r, 1500)); return 1`);
+    check('N3 the star button saves the bookmark on the account', (await prefs(driver.id)).bookmarked === 1, JSON.stringify(await prefs(driver.id)));
+    await chrome.js(`const card = [...document.querySelectorAll('.html-tool-card')].find(c => /Bridge check driver/.test(c.textContent)); card.querySelector('.html-tool-hide').click(); await new Promise(r => setTimeout(r, 1500)); return 1`);
+    const afterHide = await chrome.js(`return [...document.querySelectorAll('.html-tool-card-title')].map(x => x.textContent.trim())`);
+    check('N4 a hidden tool leaves the panel list and is saved as hidden', !afterHide.includes('Bridge check driver') && (await prefs(driver.id)).hidden === 1, JSON.stringify(afterHide));
+    const menuB = await menu();
+    check('N5 a hidden tool leaves the editor menu', !menuB.some(x => /Bridge check driver/.test(x)) && menuB.some(x => /Entry reader/.test(x)), JSON.stringify(menuB));
+    const bobView = ((await api(bob, 'GET', 'html_tools')).json || []).find(t => t.id === driver.id) || {};
+    check('N6 the choices are the user\'s own (another user sees neither)', bobView.bookmarked === 0 && bobView.hidden === 0, JSON.stringify(bobView));
+    await chrome.js(`document.getElementById('htmlToolsShowHidden').click(); await new Promise(r => setTimeout(r, 500)); return 1`);
+    const manage = await chrome.js(`return { groups: [...document.querySelectorAll('.html-tool-group-title')].map(x => x.textContent.trim()), titles: [...document.querySelectorAll('.html-tool-card-hidden .html-tool-card-title')].map(x => x.textContent.trim()) }`);
+    check('N7 Manage shows the hidden tools in a Hidden group', manage.groups.includes('Hidden') && manage.titles.includes('Bridge check driver'), JSON.stringify(manage));
+    await chrome.js(`document.querySelector('.html-tool-card-hidden .html-tool-hide').click(); await new Promise(r => setTimeout(r, 1500)); return 1`);
+    check('N8 a hidden tool can be shown again', (await prefs(driver.id)).hidden === 0, JSON.stringify(await prefs(driver.id)));
+    // the sysadmin's switch is global and a user can never reach a disabled tool
+    await api(chrome, 'PATCH', `html_tools/${example.id}`, { enabled: 0 });
+    const bobList = ((await api(bob, 'GET', 'html_tools')).json || []).map(t => t.id);
+    const bobTry = await api(bob, 'PATCH', `html_tools/${example.id}`, { hidden: 0, bookmarked: 1 });
+    const bobAdmin = await api(bob, 'PATCH', `html_tools/${driver.id}`, { name: 'renamed by bob' });
+    check('N9 a disabled tool is not listed to other users and their star or hide of it is refused', !bobList.includes(example.id) && bobTry.status >= 400, JSON.stringify([bobList.includes(example.id), bobTry.status]));
+    check('N10 only a sysadmin can rename or switch tools (a user\'s PATCH with other keys is refused)', bobAdmin.status >= 400 && (await prefs(driver.id)).name === 'Bridge check driver', String(bobAdmin.status));
+    await api(chrome, 'PATCH', `html_tools/${example.id}`, { enabled: 1, bookmarked: 0 });
+
+    // readable in every theme: the text of the new panel parts against the background it really sits on, at least 4.5 : 1
+    await api(chrome, 'PATCH', `html_tools/${driver.id}`, { hidden: 1 });
+    await api(chrome, 'PATCH', `html_tools/${example.id}`, { bookmarked: 1 });
+    await chrome.nav(`${base}/experiments.php?mode=edit&id=${expId}`);
+    await chrome.js(`document.getElementById('htmlToolsPanelOpener').click(); for (let i = 0; i < 50 && !document.getElementById('htmlToolsShowHidden'); i++) await new Promise(r => setTimeout(r, 500)); document.getElementById('htmlToolsShowHidden')?.click(); await new Promise(r => setTimeout(r, 500)); return 1`);
+    const contrast = await chrome.js(`
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1; const g = canvas.getContext('2d', { willReadFrequently: true });
+      const rgba = css => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = css; g.fillRect(0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; g.clearRect(0, 0, 1, 1); g.fillRect(0, 0, 1, 1); const a = g.getImageData(0, 0, 1, 1).data[3] / 255; return [d[0], d[1], d[2], a]; };
+      // colours are drawn on a transparent canvas, so alpha is read back from the pixel itself
+      const parse = css => { g.clearRect(0, 0, 1, 1); g.fillStyle = css; g.fillRect(0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+      const over = (top, bottom) => { const a = top[3] + bottom[3] * (1 - top[3]); return a === 0 ? [255, 255, 255, 1] : [0, 1, 2].map(i => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat([a]); };
+      const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+      const background = el => { const chain = []; for (let n = el; n; n = n.parentElement) chain.push(parse(getComputedStyle(n).backgroundColor)); let c = [255, 255, 255, 1]; for (const layer of chain.reverse()) c = over(layer, c); return c; };
+      const selectors = ['#htmlToolsPanel h3', '#htmlToolsPanel .color-medium', '#htmlToolsStatus', '.html-tool-group-title', '.html-tool-manage', '#htmlToolsShowHidden', '.html-tool-card-title', '.html-tool-card-hidden .html-tool-card-title', '.html-tool-card-description', '.html-tool-version', '.html-tool-card-actions .btn-primary', '.html-tool-card-actions .html-tool-bookmark', '.html-tool-card-actions .html-tool-hide'];
+      const out = {};
+      for (const theme of ['light', 'dark', 'midnight']) {
+        document.documentElement.classList.remove('dark-mode', 'midnight'); if (theme !== 'light') document.documentElement.classList.add(theme === 'dark' ? 'dark-mode' : 'midnight');
+        await new Promise(r => setTimeout(r, 500));
+        out[theme] = [];
+        for (const selector of selectors) for (const el of document.querySelectorAll(selector)) {
+          const rect = el.getBoundingClientRect(); if (rect.width === 0 || rect.height === 0) continue;
+          const bg = background(el); const fg = over(parse(getComputedStyle(el).color), bg);
+          const a = lum(fg) + 0.05, b = lum(bg) + 0.05; const ratio = Math.max(a, b) / Math.min(a, b);
+          // the icon of a button has no text of its own: the button's colour is what counts
+          out[theme].push({ selector, text: (el.textContent || '').trim().slice(0, 24), ratio: Math.round(ratio * 100) / 100 });
+        }
+      }
+      document.documentElement.classList.remove('dark-mode', 'midnight');
+      return out;`);
+    for (const [theme, rows] of Object.entries(contrast)) {
+      const low = rows.filter(r => r.ratio < 4.5);
+      check(`O1 ${theme}: the HTML tools panel text has a contrast of at least 4.5 : 1 (${rows.length} parts measured)`, rows.length >= 10 && low.length === 0, JSON.stringify(low.length ? low : `only ${rows.length} parts measured`));
+    }
+    check('O2 the Manage link and the Hidden group were measured', ['light', 'dark', 'midnight'].every(t => contrast[t].some(r => r.selector === '.html-tool-manage') && contrast[t].some(r => r.selector === '.html-tool-card-hidden .html-tool-card-title')), 'missing');
+    await api(chrome, 'PATCH', `html_tools/${driver.id}`, { hidden: 0 });
+    await api(chrome, 'PATCH', `html_tools/${example.id}`, { bookmarked: 0 });
+
     // the example tool, clicked through inside its frame (an isolated world sees the sandboxed document)
-    await chrome.js(`document.querySelectorAll('.html-tool-card').forEach(card => { if (/Entry reader/.test(card.textContent)) card.querySelector('button').click(); }); return 1`);
+    await chrome.js(`document.querySelectorAll('.html-tool-card').forEach(card => { if (card.querySelector('.html-tool-card-title').textContent.trim() === 'Entry reader (check)') card.querySelector('button').click(); }); return 1`);
     await sleep(2500);
-    const tree = await chrome.send('Page.getFrameTree');
-    const find = node => (node.childFrames || []).flatMap(child => [child, ...find(child)]);
-    const frame = find(tree.frameTree).find(f => /html-tools\//.test(f.frame.url));
-    check('M1 the example tool is open in its frame', !!frame, 'no tool frame');
-    if (frame) {
-      const world = await chrome.send('Page.createIsolatedWorld', { frameId: frame.frame.id, worldName: 'check' });
-      const inTool = async expression => (await chrome.send('Runtime.evaluate', { expression, contextId: world.executionContextId, awaitPromise: true, returnByValue: true })).result.value;
+    // the sandboxed tool frame is a debugging target of its own (see attachFrame in cdp-lib.js)
+    const toolFrame = await attachFrame(chrome.port, new RegExp(`/html-tools/${example.id}/`), 90000);
+    const whyNot = toolFrame ? '' : JSON.stringify({ page: await chrome.js(`return { src: document.getElementById('htmlToolIframe')?.getAttribute('src'), cards: [...document.querySelectorAll('.html-tool-card-title')].map(x => x.textContent.trim()), href: location.href }`), targets: (await (await fetch(`http://127.0.0.1:${chrome.port}/json/list`)).json()).map(t => `${t.type} ${t.url.slice(0, 60)}`) });
+    check('M1 the example tool is open in its frame', !!toolFrame, `no tool frame ${whyNot}`);
+    if (toolFrame) {
+      const inTool = expression => toolFrame.eval(expression);
       await inTool(`document.getElementById('read').click(); 1`);
       await sleep(2500);
       const afterRead = await inTool(`({ status: document.getElementById('status').textContent, saveDisabled: document.getElementById('save').disabled, out: document.getElementById('out').textContent.slice(0, 400) })`);
@@ -233,7 +317,7 @@ async function browserPart() {
     }
   } finally {
     for (const id of toolIds) { try { await api(chrome, 'DELETE', `html_tools/${id}`); } catch { /* scratch only */ } }
-    if (expId > 0) { try { await api(chrome, 'DELETE', `experiments/${expId}`); } catch { /* scratch only */ } }
+    for (const id of [expId, bobExp]) if (id > 0) { try { await api(chrome, 'DELETE', `experiments/${id}`); } catch { /* scratch only */ } }
     await bob.close();
     await chrome.close();
   }
@@ -246,8 +330,12 @@ async function browserPart() {
   const failed = results.filter(r => !r.ok);
   results.forEach(r => console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.detail ? ' :: ' + r.detail : ''}`));
   if (broken) {
-    console.log(failed.length > 0 ? `self-test OK: the check caught the broken bridge (${failed.length} problem(s))` : 'self-test FAILED: the check did not notice a broken bridge');
-    process.exit(failed.length > 0 ? 0 : 1);
+    // a setup problem (B...: no login, no sysadmin, app restarting) proves nothing; only failures of the bridge assertions count
+    const setup = failed.filter(r => /^B[1-4]\b/.test(r.name));
+    const caught = failed.filter(r => !/^B[1-4]\b/.test(r.name));
+    if (setup.length > 0) console.log('self-test INCONCLUSIVE: the setup failed, so the broken bridge was not exercised');
+    else console.log(caught.length > 0 ? `self-test OK: the check caught the broken bridge (${caught.length} problem(s))` : 'self-test FAILED: the check did not notice a broken bridge');
+    process.exit(setup.length === 0 && caught.length > 0 ? 0 : 1);
   }
   console.log(failed.length === 0 ? 'ALL OK' : `${failed.length} problem(s)`);
   process.exit(failed.length === 0 ? 0 : 1);

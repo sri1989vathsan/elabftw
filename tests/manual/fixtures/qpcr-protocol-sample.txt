@@ -1,0 +1,60 @@
+═══════════════════════════════════════════════════════
+  qPCR PROTOCOL  ·  TEST EXPERIMENT
+  Date: 2026-11-25   Lab: Syphy-lab, ETH Zürich
+═══════════════════════════════════════════════════════
+
+REACTION SETUP
+──────────────
+  Instrument       QuantStudio 3 (QS3)
+  Chemistry        SYBR Green, Fast mode
+  Reaction volume  20 µL  (18.0 µL MMix + 2 µL template)
+  Overage factor   10%
+  Total wells      18  (6 NTC)
+  Genes assayed    2
+
+MASTER MIX PREPARATION
+───────────────────────
+Step 1 — Prepare combined SYBR + H₂O base mix (for all 2 gene(s))
+
+  Component              Per rxn     × 19.8 adj      Total
+  ─────────────────────  ──────────  ────────────  ──────────
+  SYBR Green 2× MM       10 µL       ×19.8          198 µL
+  RNase-free H₂O         7.50 µL     ×19.8          148.5 µL
+
+Step 2 — Split base mix into 2 eppendorf(s), one per gene
+  346.5 µL ÷ 2 = 173.3 µL per eppendorf
+
+Step 3 — Add primers to each gene eppendorf
+
+  Eppendorf A: Housekeeping (GAPDH)
+    SYBR + H₂O (base)  173.3 µL
+    + Primers 10 µM    5 µL
+    = Total MMix       178.3 µL  (for 9 wells × 9.9 adj factor)
+
+  Eppendorf B: Gene of Interest
+    SYBR + H₂O (base)  173.3 µL
+    + Primers 10 µM    5 µL
+    = Total MMix       178.3 µL  (for 9 wells × 9.9 adj factor)
+
+Step 4 — Pipette 18.0 µL of gene MMix into each well
+Step 5 — Add 2 µL cDNA to sample wells; 2 µL H₂O to NTC wells
+
+PLATE MAP  (letter = gene, N = NTC, · = empty)
+───────────────────────────────────────────────
+        1  2  3  4  5  6  7  8  9 10 11 12
+  A    A  A  A  A  A  A  ·  ·  ·  ·  ·  · 
+  B    N  N  N  ·  ·  ·  ·  ·  ·  ·  ·  · 
+  C    B  B  B  B  B  B  ·  ·  ·  ·  ·  · 
+  D    N  N  N  ·  ·  ·  ·  ·  ·  ·  ·  · 
+  E    ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  · 
+  F    ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  · 
+  G    ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  · 
+  H    ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  · 
+
+Key: A=Housekeeping (GAPDH), B=Gene of Interest, N=NTC, ·=empty
+
+EXPERIMENT NOTES
+────────────────
+  Run on the QS3 after the RNA clean-up.
+
+═══════════════════════════════════════════════════════
