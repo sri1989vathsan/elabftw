@@ -6336,6 +6336,19 @@ body.side-panel-resizing * {
   color: var(--chrome-muted);
 }
 
+.html-tool-card-actions .btn-primary {
+  background-color: #2d6a3e;
+  border-color: #2d6a3e;
+  color: #fff;
+
+  &:hover,
+  &:focus {
+    background-color: #245532;
+    border-color: #245532;
+    color: #fff;
+  }
+}
+
 .html-tool-card-actions .html-tool-bookmark.btn-warning {
   background-color: #f5c518;
   border-color: #f5c518;
