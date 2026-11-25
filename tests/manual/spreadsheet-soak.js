@@ -2550,6 +2550,7 @@ async function spreadsheetSoak(options = {}) {
       }
       await verify('resize-through-popup: big inserts', true);
       const seed = Array.from({ length: 6 }, (_, r) => Array.from({ length: 5 }, (_, c) => (r < 3 && c < 3 ? `v${r}${c}` : '')));
+      layoutDirty = true;
       const before = new Set(api.snapshot(false).map(snap => snap.uid));
       editor.focus();
       editor.execCommand('elabftwInsertSpreadsheetData', false, { data: seed, displayData: seed, rows: 6, cols: 5, kind: 'standard', caption: '', cellStyles: { A1: 'background-color: #ff0000;', B2: 'font-weight: bold;' }, colWidths: { 0: 230 } });
