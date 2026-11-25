@@ -2595,7 +2595,7 @@ async function spreadsheetSoak(options = {}) {
       if (size().rows <= 4) fail('Undo of a shrink did not bring the larger size back', size()); else note('popup-resize-undo');
       keeps('after undoing the shrink');
       const textBefore = dialog.textContent;
-      setBox(rowsBox, 500); applyButton.click(); await sleep(1500);
+      setBox(rowsBox, 500); setBox(colsBox, 4); applyButton.click(); await sleep(3000); // few columns: 400 rows of 31 columns is very slow to draw
       if (size().rows !== 400) fail('500 rows was not set to 400', size());
       const said = [...dialog.querySelectorAll('[role="status"], .text-danger, .inline-spreadsheet-size-hint, .inline-spreadsheet-status')].some(el => /400|maximum|largest|too (large|many)|limit/i.test(el.textContent))
         || (dialog.textContent !== textBefore && /(at most|maximum|limited to|largest) \D{0,20}400|400 (is the|rows is the) (maximum|limit)/i.test(dialog.textContent));

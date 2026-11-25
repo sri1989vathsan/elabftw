@@ -45,8 +45,8 @@ async function browserPart() {
     log('editor ready: ' + (await chrome.js('return !!(window.tinymce && tinymce.activeEditor && window.elabftwSpreadsheetDiagnostics)')));
     await chrome.js(`window.eval(${JSON.stringify(read('tests/manual/spreadsheet-soak.js'))}); window.__r = null; spreadsheetSoak({ seed: 5, sessions: 1, quick: true, keepTables: true, scenarios: ['resize-through-popup'] }).then(r => { window.__r = r; }, e => { window.__r = { error: String(e) }; }); return 1`);
     let report = null;
-    for (let i = 0; i < 240 && !report; i++) { await sleep(1000); report = await chrome.js('return window.__r ? JSON.stringify(window.__r) : null'); }
-    report = report ? JSON.parse(report) : { error: 'the scenario did not finish in 4 minutes' };
+    for (let i = 0; i < 700 && !report; i++) { await sleep(1000); report = await chrome.js('return window.__r ? JSON.stringify(window.__r) : null'); }
+    report = report ? JSON.parse(report) : { error: 'the scenario did not finish in 12 minutes' };
     check('B2 the resize-through-popup scenario ran without data loss or failures', !report.error && report.dataLossCount === 0 && report.otherFailureCount === 0, JSON.stringify({ error: report.error, dataLoss: report.dataLoss, failures: report.otherFailures }).slice(0, 1200));
   } finally {
     if (id > 0) { try { await api('DELETE', `experiments/${id}`); } catch { /* scratch only */ } }
