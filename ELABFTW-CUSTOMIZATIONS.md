@@ -671,6 +671,11 @@ Two-way bridge (`src/ts/html-tool-entry-bridge.ts`, hooked into `html-tool-bridg
 viewer's way). Everything runs with the user's own session; locked entries and users who cannot write are refused; answers go to the asking frame only. Example tool `docs/html-tool-bridge/entry-example.html`; check
 `tests/manual/html-tool-bridge-check.js` (`--broken` is a self-test), soak scenario `html-tool-bridge-read`. See `docs/html-tool-bridge/README.md`.
 
+The tools show only on the edit page of an entry (side-rail icon, panel, workspace, editor button; `base.html`/`head.html` test the flag, `mode=edit` and an `id`). Per-user bookmarks and hides
+(migration 159, `custom_html_tool_user_prefs`, `PATCH html_tools/ID` with `bookmarked`/`hidden`, open to every user for enabled tools; the sysadmin's `enabled` stays global). `insert-protocol` and the
+"Tidy pasted protocol" converter (`src/ts/protocol-text.ts`, `html-tool-protocol.ts`; also applied to `insert-text` and to plain-text pastes) turn protocol text into headings, steps, tables and a well plate;
+checks `tests/manual/html-tool-protocol-check.js`.
+
 ## General Merge Notes
 
 - eLabFTW uses Yarn PnP (no `node_modules` directory) — packages are in zip archives

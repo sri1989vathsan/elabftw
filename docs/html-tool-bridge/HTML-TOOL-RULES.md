@@ -6,6 +6,9 @@ when opened inside eLabFTW (HTML tools side panel, toolbox icon), can put its re
 > Status: the HTML tools feature is on in this fork (`FeatureFlags::HTML_TOOLS = true`). These rules describe the bridge as it is
 > built (`src/ts/html-tool-bridge.ts` for tool to text, `src/ts/html-tool-entry-bridge.ts` for reading the entry and saving a result back).
 
+> Where tools show: only on the **edit page of an entry** (side-rail toolbox icon, tools panel and the editor's HTML tools button). Each user can bookmark tools (listed first) and hide tools from their own lists;
+> the sysadmin's enable/disable is global. Tools never need to know about either.
+
 ## 1. How it works (what you can and cannot do)
 
 - A tool is one self-contained `.html` file, or a `.zip` with an `index.html` (at most 25 MB packed, 75 MB unpacked, 500 files).
@@ -13,8 +16,8 @@ when opened inside eLabFTW (HTML tools side panel, toolbox icon), can put its re
   (`connect-src 'none'`). `fetch`, XHR, WebSocket, Google Sheets/Apps Script, CDNs and web fonts do not work. Put every script, style,
   font and image inside the file (inline or `data:` URIs, or files in the zip).
 - The only way out (and in) is `window.parent.postMessage(message, '*')` and the answers that come back as messages. eLabFTW accepts a message only from the tool's own frame, rebuilds its content
-  from plain values (it never runs anything the tool sends) and inserts it at the cursor of the entry being edited, as **one undo step**.
-- If no entry is open in edit mode, nothing is inserted and the user is told so. The tool must not depend on a reply to an insert.
+  from plain values (it never runs anything the tool sends) and offers it to the user, who inserts it at the cursor of the entry being edited with **Insert at cursor** (a bar above the tool). A tool never writes into the text by itself, so send only on a click of the user.
+- Nothing is inserted until the user presses Insert at cursor; if no entry is open in edit mode, the user is told so. The tool must not depend on a reply to an insert, and may send several results (the bar holds up to five).
 - A tool can also **read the entry it was opened from and save a result back** (section 10): the page does it with the signed-in user's own rights, refuses locked entries and
   anything the user may not write, and answers only the tool that asked. A tool opened on its own (new window) or from a page that is not an entry gets `no-entry`.
 - `localStorage` may be unavailable in the sandbox: wrap it in `try/catch` and keep the tool working without it.
@@ -67,6 +70,27 @@ window.parent.postMessage({
 ```
 Colours must be hex (`#rgb`, `#rrggbb`, `#rrggbbaa`); anything else is ignored. One colour group per sample/condition/treatment is the convention.
 
+### `insert-protocol` → a whole protocol as headings, a key/value table, numbered steps, tables and a well plate
+Send a protocol as blocks instead of text drawn with `═`, `─` and spaces (those arrive as a flat monospace paragraph at best):
+```js
+window.parent.postMessage({ elabftw: 1, type: 'insert-protocol', sections: [
+  { type: 'title', text: 'qPCR protocol · My run', meta: ['Date: 2026-11-25   Lab: My lab'] },
+  { type: 'heading', text: 'Reaction setup' },
+  { type: 'keyvalue', columns: ['Setting', 'Value'], rows: [['Instrument', 'QS3'], ['Reaction volume', '20 µL']] },
+  { type: 'heading', text: 'Master mix preparation' },
+  { type: 'step', number: 1, text: 'Prepare the base mix' },
+  { type: 'table', columns: ['Component', 'Per rxn', 'Total'], rows: [['SYBR', '10 µL', '231 µL']] },
+  { type: 'step', number: 2, text: 'Split it', lines: ['404 µL ÷ 2 = 202 µL per tube'] },
+  { type: 'table', caption: 'Eppendorf A: GAPDH', columns: ['Item', 'Amount'], rows: [['Base', '250 µL'], ['= Total', '257 µL']] },
+  { type: 'heading', text: 'Plate map' },
+  { type: 'plate', plateSize: 96, wells: { A1: { label: 'A', group: 'GAPDH', color: '#3b82f6' } }, groups: [{ name: 'GAPDH', color: '#3b82f6' }] },
+  { type: 'text', text: 'Key: A=GAPDH' },
+] }, '*');
+```
+Blocks: `title`, `heading` (`level` 2 to 4), `text`, `keyvalue`, `step` (`number`, `text`, `lines?`), `table`, `plate` (the `insert-plate` fields); at most 200; the limits of `insert-table` and `insert-plate` apply. One step per
+numbered item, a table after it for its component list; use `plate` for any plate map (never a grid of letters). If a tool can only produce text, `insert-text` still works: text in the banner/underlined-title/`Step N —` layout is tidied into the
+same structure by the page, and anything else is inserted as plain text (the user can also paste it and choose Tidy pasted protocol).
+
 ### `insert-text` → paragraphs of plain text
 ```js
 window.parent.postMessage({ elabftw: 1, type: 'insert-text',
@@ -83,6 +107,7 @@ Use only IDs you got from a search (section 5); labels may not contain `]` or `|
 | `insert-text` text | 100 000 characters |
 | Table | 399 data rows, 100 columns, 2 000 characters per cell, 120 per column name |
 | Caption | 120 characters |
+| `insert-protocol` | 200 blocks; 399 rows and 100 columns per table; step number 1 to 999; text blocks 20 000 characters |
 | Plate | sizes 6/12/24/48/96/384; well label 500 characters; group name 80; plate table 20 columns |
 | Inventory links per text | 50 |
 
