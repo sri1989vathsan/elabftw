@@ -115,7 +115,7 @@ popup-write-mismatch, recovery-copy), and `samples` (one per step: time, memory,
 - Menu elements left in the page may not be more than the number of grids plus 2.
 - Steps that ran while the page was hidden are not counted.
 
-## 4. The scenarios (28, each is a way of working)
+## 4. The scenarios (29, each is a way of working)
 
 Default order. The year is 2026; the date is when the scenario was added (from the history of the script).
 
