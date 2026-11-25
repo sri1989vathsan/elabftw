@@ -169,6 +169,9 @@ export function applyPlateColumns(data: SpreadsheetData): void {
   if (data.plateLabelBy) labelWellsByColumn(data, data.plateLabelBy);
 }
 
+/** The smallest well (px) the popup shrinks a plate to when fitting it to its column. */
+const MIN_FIT_WELL = 10;
+
 function wellSize(data: SpreadsheetData, popup: boolean): number {
   const count = data.rows * data.cols;
   // Every plate up to 96 wells is as wide as the 96-well plate (12 columns of 36 px wells and 4 px gaps): the fewer
@@ -974,11 +977,23 @@ export function openWellPlateModal(initial: SpreadsheetData, isEditing: boolean)
       paint();
     });
 
+    // The plate scales to the width of its column: the biggest wells that fit (never bigger than the usual size), but not
+    // below MIN_FIT_WELL so wells stay clickable; a plate that still does not fit scrolls sideways.
+    let lastFit: number | undefined;
+    function fitPlateSize(): number | undefined {
+      const available = left.clientWidth;
+      if (available <= 0) return lastFit;
+      const cols = working.cols;
+      const fit = Math.floor((available - 18 - 4 * cols) / cols);
+      lastFit = Math.max(MIN_FIT_WELL, Math.min(wellSize(working, true), fit));
+      return lastFit;
+    }
+
     function paint(): void {
       // the colours and labels follow the table columns they are set from
       applyPlateColumns(working);
       paintGroupBy();
-      renderPlate(plateRoot, working, { popup: true, selected, dimmed });
+      renderPlate(plateRoot, working, { popup: true, selected, dimmed, size: fitPlateSize() });
       renderLegend(legendRoot, working, dimmed, color => {
         if (dimmed.has(color)) dimmed.delete(color);
         else dimmed.add(color);
@@ -1210,6 +1225,22 @@ export function openWellPlateModal(initial: SpreadsheetData, isEditing: boolean)
     paint();
     document.body.appendChild(overlay);
     dialog.focus({ preventScroll: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      let frame = 0;
+      const observer = new ResizeObserver(() => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          if (!overlay.isConnected) {
+            observer.disconnect();
+            return;
+          }
+          const before = lastFit;
+          const after = fitPlateSize();
+          if (after !== undefined && after !== before) paint();
+        });
+      });
+      observer.observe(left);
+    }
   });
 }
 
