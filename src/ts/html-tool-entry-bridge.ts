@@ -24,6 +24,8 @@ import { reloadElements } from './misc';
 
 export const ENTRY_REQUEST_TYPES = ['get-context', 'get-entry', 'list-attachments', 'read-attachment', 'save-result'];
 
+// the biggest message the page takes from a tool for these requests: a 5 MB PNG as base64 is about 7 million characters
+export const MAX_ENTRY_MESSAGE_CHARS = 8_000_000;
 export const MAX_BODY_CHARS = 200_000;
 export const MAX_METADATA_CHARS = 200_000;
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;

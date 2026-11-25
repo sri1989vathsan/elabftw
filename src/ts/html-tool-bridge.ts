@@ -25,7 +25,7 @@ import { Notification } from './Notifications.class';
 import type { SpreadsheetData } from './inline-spreadsheet';
 import { ApiC } from './api';
 import { entity } from './getEntity';
-import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './html-tool-entry-bridge';
+import { ENTRY_REQUEST_TYPES, MAX_ENTRY_MESSAGE_CHARS, handleEntryRequest } from './html-tool-entry-bridge';
 import { escapeExtendedQuery, escapeHTML, reloadElements } from './misc';
 
 const MAX_MESSAGE_CHARS = 1_000_000;
@@ -189,7 +189,12 @@ export function listenForHtmlToolMessages(getFrameWindow: () => Window | null | 
     if (!frameWindow || event.source !== frameWindow) return;
     const message: unknown = event.data;
     if (!isRecord(message) || message.elabftw !== 1 || typeof message.type !== 'string') return;
-    if (JSON.stringify(message).length > MAX_MESSAGE_CHARS) return;
+    const entryRequest = ENTRY_REQUEST_TYPES.includes(message.type);
+    // a result file can be a few MB; a request that is too big is answered with an error instead of being dropped without a word
+    if (JSON.stringify(message).length > (entryRequest ? MAX_ENTRY_MESSAGE_CHARS : MAX_MESSAGE_CHARS)) {
+      if (entryRequest) frameWindow.postMessage({ elabftw: 1, type: 'result', request: message.type, requestId: text(message.requestId, 64), ok: false, error: { code: 'too-large', message: 'The message is too large.' } }, '*');
+      return;
+    }
     if (message.type === 'search-items') {
       const requestId = text(message.requestId, 64);
       const reply = (answer: Raw): void => frameWindow.postMessage({ elabftw: 1, requestId, ...answer }, '*');
@@ -199,7 +204,7 @@ export function listenForHtmlToolMessages(getFrameWindow: () => Window | null | 
       return;
     }
     // reading the entry and saving a result back (html-tool-entry-bridge.ts); answered to the asking tool only
-    if (ENTRY_REQUEST_TYPES.includes(message.type)) {
+    if (entryRequest) {
       void handleEntryRequest(message).then(answer => frameWindow.postMessage(answer, '*'));
       return;
     }
