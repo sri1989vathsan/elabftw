@@ -4,13 +4,15 @@
  * document: if the pointer is inside a popup root (POPUP_ROOTS, the one place that lists them) and nothing between the pointer
  * and that root can still scroll in the wheel's direction, the event is cancelled. CSS `overscroll-behavior: contain` on the
  * same roots (main.scss) covers the scrolling case without a script. The sidebar has its own lock (SidePanel.lockWheel).
+ * The sheets in the editor (.elabftw-spreadsheet-editor-overlay) are NOT popups: they sit in the text, so the wheel over them
+ * must scroll the page when the sheet itself cannot (tests/manual/sheet-wheel-edit-check.js).
  * A same-origin iframe inside a popup has its own document: wheel events there do not reach this listener.
  */
 export const POPUP_ROOTS = [
   '.modal', '.dropdown-menu', '.popover', '.ui-autocomplete', '.ui-menu', '.ts-dropdown', '.tippy-box',
   '.tox-dialog', '.tox-menu', '.tox-pop', '.tox-collection', '.tox-silver-sink .tox-tooltip',
   '.jcontextmenu', '.jss_contextmenu', '.jdropdown-container', '.jpicker', '.jdropdown-content',
-  '.inline-spreadsheet-overlay', '.elabftw-spreadsheet-editor-overlay', '.wp-dialog', '.wp-tooltip',
+  '.inline-spreadsheet-overlay', '.wp-dialog', '.wp-tooltip',
   '.pm-overlay', '.date-reference-overlay', '.command-palette-overlay', '.todo-detail-overlay',
   '.cal-modal-backdrop', '.cal-modal', '.cal-menu-panel', '.cal-menu',
   '.folder-popover', '.suggested-tags-popover', '.show-more-filters-popover', '.favorite-filter-overlay', '.filter-menu',

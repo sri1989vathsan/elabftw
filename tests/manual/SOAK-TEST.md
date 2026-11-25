@@ -155,6 +155,7 @@ Default order. The year is 2026; the date is when the scenario was added (from t
 | 27b | `convert-to-plate` | 25 Nov (rewritten 25 Nov: shape detection) | a 5x7 sheet has no Convert button; resized live to 3x4 and 4x6 it offers the 12- and 24-well plate; converting keeps values and a red fill, Undo conversion brings the sheet back, Update stores a well plate; then a 9x13 sheet with labels A-H and 1-12 is a 96-well plate (labels dropped), a wrong label hides the button again; every value (text, numbers, a formula) is compared before and after converting, after Undo conversion, in the saved wells and in the plate's own table (Table tab) | the button only on exact plate shapes and live; converting losing, moving or recolouring cells; labels kept as data; the stored table not being a plate. Also run alone by `convert-to-plate-check.js` (adds a reload and a print-to-PDF check) |
 | 27c | `resize-through-popup` | 25 Nov | resizing through the popup's Rows and Columns boxes: inserts 20x30 and 50x20 sheets; on a sheet with data, a red fill and a 230 px column: typing + Apply (grow), spinner arrows + Apply, empty and fractional values, shrink, Undo, 500 is set to 400 and says so, Update, save (reload checks the record); a well plate keeps its boxes locked. Also run alone by `spreadsheet-resize-check.js` | a sheet that cannot be enlarged or loses data, fills or widths when resized; a silent snap to 400; plate boxes unlocked. Merged cells are not covered |
 | 27d | `wheel-over-sheet` | 25 Nov | a 3x3 sheet in the editor: a synthetic wheel over it (down, up, sideways) is not cancelled, and neither the overlay nor an ancestor has overscroll-behavior contain/none. Also run with a real wheel by `sheet-wheel-edit-check.js` | the popup wheel lock treating the sheet in the text as a popup (the page stuck while the pointer is over a sheet) |
+| 27d | `wheel-over-sheet` | 25 Nov | a 3x3 sheet in the editor: a synthetic wheel over it (down, up, sideways) is not cancelled, and neither the overlay nor an ancestor has overscroll-behavior contain/none. Also run with a real wheel by `sheet-wheel-edit-check.js` | the popup wheel lock treating the sheet in the text as a popup (the page stuck while the pointer is over a sheet) |
 
 ## 5. The mixed session
 
@@ -206,6 +207,7 @@ From the history of the script (newest first, grouped).
 - 4 Nov: Enter while editing is expected to move to the next row, as since 27 October.
 - 25 Nov: `convert-to-plate` (Convert to well plate in the spreadsheet popup); `node tests/manual/convert-to-plate-check.js [base-url]` runs it alone with a reload and a PDF check.
 - 25 Nov: `resize-through-popup` (resizing through the popup's size boxes); `node tests/manual/spreadsheet-resize-check.js [base-url]` runs it alone.
+- 25 Nov: `wheel-over-sheet` (the wheel over a sheet in the editor reaches the page); `node tests/manual/sheet-wheel-edit-check.js BASE EMAIL PASSWORD` runs it with real wheel events.
 - 25 Nov: `wheel-over-sheet` (the wheel over a sheet in the editor reaches the page); `node tests/manual/sheet-wheel-edit-check.js BASE EMAIL PASSWORD` runs it with real wheel events.
 
 **Late October**
