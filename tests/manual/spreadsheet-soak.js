@@ -38,7 +38,7 @@
 async function spreadsheetSoak(options = {}) {
   const config = {
     seed: 1, sessions: 2, randomRounds: 30, settleMs: 900, quick: false, keepTables: false,
-    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
+    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
     ...options,
   };
   // The scenarios below the list above are added on lines of their own, so that parallel additions to the list merge cleanly.
@@ -3821,6 +3821,58 @@ async function spreadsheetSoak(options = {}) {
     // Formulas and row/column changes: a spreadsheet rewrites the references of a formula when cells move (=A1+1
     // becomes =B1+1 after a column is inserted before A), so the text may change, but a formula cell must never lose
     // its formula, and no other cell may change.
+    // HTML tool bridge (two-way, src/ts/html-tool-entry-bridge.ts): a tool that asks for get-entry while the text is being edited must get the
+    // tables as they are in the editor right now, with the values the cells show (formulas as their results), and asking must change nothing.
+    // Needs the tool "Bridge check driver" (tests/manual/html-tool-bridge-driver.html, installed by a sysadmin; html-tool-bridge-check.js does
+    // that); without it the scenario is skipped.
+    async 'html-tool-bridge-read'() {
+      const tools = await fetch('api/v2/html_tools', { credentials: 'same-origin' }).then(r => r.json()).catch(() => []);
+      const driver = (Array.isArray(tools) ? tools : []).find(tool => tool.name === 'Bridge check driver' && Number(tool.enabled) === 1);
+      if (!driver) { note('skipped-no-bridge-driver-tool'); return; }
+      const uid = await createTable('bridge read', { rows: 6, cols: 5 });
+      if (!uid) return;
+      const model = () => models.get(uid);
+      for (const [r, c, v] of [[0, 0, '2'], [0, 1, 'alpha'], [1, 0, '3'], [2, 2, '=A1+A2'], [3, 4, 'x y'], [5, 3, '0.5']]) await typeInto(uid, r, c, v);
+      await verify('html-tool-bridge-read: filled', true);
+      window.dispatchEvent(new CustomEvent('open-html-tool', { detail: { id: driver.id } }));
+      const frame = () => document.getElementById('htmlToolIframe');
+      let ready = false;
+      const onReady = e => { if (e.data && e.data.driven === 1 && e.data.id === 'ready') ready = true; };
+      window.addEventListener('message', onReady);
+      for (let i = 0; i < 40 && !ready; i++) await sleep(250);
+      window.removeEventListener('message', onReady);
+      if (!ready) { fail('the bridge driver tool did not start'); return; }
+      let counter = 0;
+      const ask = (type, payload) => new Promise(resolve => {
+        const id = `soak-${++counter}`;
+        const on = e => { if (e.source === frame().contentWindow && e.data && e.data.driven === 1 && e.data.id === id) { window.removeEventListener('message', on); resolve(e.data.reply); } };
+        window.addEventListener('message', on);
+        frame().contentWindow.postMessage({ drive: 1, id, type, payload }, '*');
+      });
+      const before = tinymce.activeEditor.getContent();
+      for (let round = 1; round <= 4; round++) {
+        if (round > 1) { await structureOp(uid); await sleep(500); await verify(`html-tool-bridge-read round ${round}`, true); }
+        const reply = await ask('get-entry', { include: ['tables', 'body'] });
+        context = `html-tool-bridge-read round ${round}`;
+        if (!reply || reply.ok !== true) { dataLoss.push({ context, where: 'bridge', problem: `get-entry failed: ${JSON.stringify(reply && reply.error)}` }); continue; }
+        const snap = api.snapshot(true).find(entry => entry.uid === uid);
+        const grid = snap?.overlayData || snap?.tableData || model().grid;
+        const rows = grid.length; const cols = Math.max(...grid.map(row => row.length));
+        const table = (reply.data.tables || []).find(t => t.rows.length === rows && Math.max(...t.rows.map(row => row.length)) === cols);
+        if (!table) { dataLoss.push({ context, where: 'bridge', problem: `the tool got no ${rows} x ${cols} table (it got ${(reply.data.tables || []).map(t => `${t.rows.length}x${t.rows[0] ? t.rows[0].length : 0}`).join(', ') || 'none'})` }); continue; }
+        grid.forEach((row, r) => row.forEach((value, c) => {
+          const got = String(table.rows[r][c] ?? '');
+          if (typeof value === 'string' && value.startsWith('=')) {
+            if (got === '' || got.startsWith('=')) dataLoss.push({ context, where: 'bridge', problem: `the tool got ${JSON.stringify(got)} for the formula ${value} in ${cellName(r, c)}, not its result` });
+          } else if (got !== String(value ?? '').replace(/\s+/g, ' ').trim()) {
+            dataLoss.push({ context, where: 'bridge', problem: `the tool got ${JSON.stringify(got)} in ${cellName(r, c)}, the table has ${JSON.stringify(value)}` });
+          }
+        }));
+        if (reply.data.body_from_editor !== true) dataLoss.push({ context, where: 'bridge', problem: 'the tool was not given the text of the editor (unsaved changes would be missed)' });
+      }
+      if (tinymce.activeEditor.getContent() !== before) dataLoss.push({ context: 'html-tool-bridge-read', where: 'editor', problem: 'asking the bridge for the entry changed the text of the editor' });
+      await verify('html-tool-bridge-read: final', true);
+    },
     async 'formulas-and-structure'() {
       const uid = await createTable('formula table', { rows: 7, cols: 7 });
       if (!uid) return;
