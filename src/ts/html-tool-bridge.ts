@@ -12,6 +12,8 @@
  *  - insert-table   a data table: { caption?, columns: string[], rows: string[][] }
  *  - insert-text    paragraphs of plain text: { text: string }. [[item:ID|label]] in the text becomes a link to that inventory
  *                   entry (database.php?mode=view&id=ID) and the entry is added to the experiment's linked resources.
+ *  - insert-protocol  a protocol as structure: { sections: [{ type: 'title' | 'heading' | 'text' | 'keyvalue' | 'step' | 'table' | 'plate', ... }] },
+ *                   see protocol-text.ts; inserted as a title, headings, numbered steps, tables and a well plate
  *  - search-items   asks for inventory entries: { requestId, query, category?, limit? }; the answer, posted back to the
  *                   tool, is { elabftw: 1, type: 'items', requestId, items: [{ id, title, category, url, fields }] }
  *                   or { type: 'items-error', requestId, message }. The page searches with the user's own session, so a
@@ -26,6 +28,8 @@ import type { SpreadsheetData } from './inline-spreadsheet';
 import { ApiC } from './api';
 import { entity } from './getEntity';
 import { ENTRY_REQUEST_TYPES, MAX_ENTRY_MESSAGE_CHARS, handleEntryRequest } from './html-tool-entry-bridge';
+import { insertProtocol } from './html-tool-protocol';
+import { protocolFromText, sanitizeBlocks } from './protocol-text';
 import { escapeExtendedQuery, escapeHTML, reloadElements } from './misc';
 
 const MAX_MESSAGE_CHARS = 1_000_000;
@@ -95,11 +99,19 @@ export function tableFromMessage(message: Raw, { emptySpreadsheetData }: Spreads
   const columns = message.columns.map(column => text(column, 120)).slice(0, 100);
   const rows = message.rows.slice(0, 399).map(row => (Array.isArray(row) ? row.map(cell => text(cell, 2000)).slice(0, 100) : []));
   const width = Math.max(columns.length, ...rows.map(row => row.length), 1);
-  const sheet = emptySpreadsheetData(width, rows.length + 1, 'standard', typeof message.caption === 'string' ? message.caption.slice(0, 120) : '');
+  // header: true (used by insert-protocol) makes the first row a real header row (a data table) and sizes the columns to what they hold
+  const header = message.header === true;
+  const sheet = emptySpreadsheetData(width, rows.length + 1, header ? 'notebook' : 'standard', typeof message.caption === 'string' ? message.caption.slice(0, 120) : '');
   sheet.data[0] = Array.from({ length: width }, (_, col) => columns[col] ?? '');
   rows.forEach((row, index) => {
     sheet.data[index + 1] = Array.from({ length: width }, (_, col) => row[col] ?? '');
   });
+  if (header) {
+    sheet.colWidths = Object.fromEntries(Array.from({ length: width }, (_, col) => {
+      const longest = Math.max(...sheet.data.map(row => String(row[col] ?? '').length));
+      return [String(col), Math.min(Math.max(Math.round(longest * 7.5 + 30), 70), 320)];
+    }));
+  }
   return sheet;
 }
 
@@ -149,6 +161,21 @@ async function searchItems(message: Raw): Promise<FoundItem[]> {
   }));
 }
 
+type ProtocolEditor = Parameters<typeof insertProtocol>[0];
+
+async function insertBlocks(editor: ProtocolEditor, blocks: NonNullable<ReturnType<typeof sanitizeBlocks>>): Promise<void> {
+  const engine = await import(/* webpackChunkName: 'inline-spreadsheet' */ './inline-spreadsheet');
+  insertProtocol(editor, blocks, { table: raw => tableFromMessage(raw, engine), plate: raw => plateFromMessage(raw, engine) });
+}
+
+/** Inserts the text as structure when it clearly is a protocol (see protocol-text.ts); false, and nothing done, when it is not sure. */
+export async function tidyIntoEditor(editor: ProtocolEditor, body: string): Promise<boolean> {
+  const blocks = protocolFromText(body);
+  if (!blocks) return false;
+  await insertBlocks(editor, blocks);
+  return true;
+}
+
 async function insertIntoEditor(message: Raw): Promise<string | null> {
   const editor = (window as unknown as { tinymce?: { activeEditor?: { mode?: { isReadOnly?: () => boolean }; execCommand: (name: string, ui: boolean, value?: unknown) => void; focus: () => void; undoManager: { transact: (fn: () => void) => void } } } }).tinymce?.activeEditor;
   if (!editor || editor.mode?.isReadOnly?.()) return 'Open the entry in edit mode to insert from a tool.';
@@ -165,9 +192,17 @@ async function insertIntoEditor(message: Raw): Promise<string | null> {
     editor.undoManager.transact(() => editor.execCommand('elabftwInsertSpreadsheetData', false, sheet));
     return null;
   }
+  case 'insert-protocol': {
+    const blocks = sanitizeBlocks(message.sections);
+    if (!blocks) return 'The tool sent a protocol that cannot be inserted.';
+    await insertBlocks(editor, blocks);
+    return null;
+  }
   case 'insert-text': {
     const body = text(message.text, MAX_TEXT_CHARS).trim();
     if (body === '') return 'The tool sent no text.';
+    // text that is clearly a protocol (banner, titled sections, steps, columns, a plate map) becomes structure; anything less sure stays text
+    if (await tidyIntoEditor(editor, body)) return null;
     // only the [[item:ID|label]] form becomes a link; everything else is escaped text
     const html = body.split(/\n{2,}/).map(paragraph => (
       `<p>${escapeHTML(paragraph).replace(ITEM_TOKEN, (_all, id: string, label: string) => `<a href="database.php?mode=view&id=${id}">${label}</a>`).replaceAll('\n', '<br>')}</p>`
