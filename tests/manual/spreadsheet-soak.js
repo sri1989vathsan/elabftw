@@ -2459,6 +2459,26 @@ async function spreadsheetSoak(options = {}) {
         dialog.querySelector('button[aria-label="Apply row and column count"]').click();
         await sleep(1600);
       };
+      // value by value: what the sheet held, what the converted plate holds in its wells (grid and stored table), and what its Table tab
+      // (the plate's per-well table, one row per filled well) holds: the same text everywhere
+      const snap = sheet => (sheet?.getData() || []).map(row => row.map(v => String(v ?? '')));
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const getWs = () => dialog.querySelector('.jss_container')?.jssWorksheet;
+      const storedJson = id => { try { return JSON.parse(decodeURIComponent(escape(atob(tableEl(id).getAttribute('data-spreadsheet'))))); } catch (error) { return null; } };
+      const wellId = (r, c) => `${String.fromCharCode(65 + r)}${c + 1}`;
+      const checkTableTab = (id, expected, what) => {
+        const json = storedJson(id);
+        const rows = json?.plateTable?.rows;
+        if (!rows) { dataLoss.push({ context, where: 'plate Table tab', problem: `${what}: the plate has no table after converting` }); return; }
+        let bad = 0; let first = '';
+        expected.forEach((cells, r) => cells.forEach((text, c) => {
+          const have = (rows[wellId(r, c)]?.[0] ?? '').trim();
+          if (have !== text.trim() && bad++ === 0) first = `${wellId(r, c)}: table "${have}" vs "${text}"`;
+        }));
+        if (bad) dataLoss.push({ context, where: 'plate Table tab', problem: `${what}: ${bad} well(s) of the plate's table differ from the sheet's values`, first });
+        const filled = expected.flat().filter(t => t.trim() !== '').length;
+        if (filled > 0 && Object.keys(rows).length === 0) dataLoss.push({ context, where: 'plate Table tab', problem: `${what}: the plate's table is empty` });
+      };
       const storedPlate = (uid, rows, cols, what) => {
         const stored = tableEl(uid);
         if (!stored || stored.getAttribute('data-spreadsheet-style') !== 'well-plate') { dataLoss.push({ context, where: 'stored table', problem: `${what}: after Update the table is not a well plate`, style: stored?.getAttribute('data-spreadsheet-style') }); return null; }
@@ -2484,14 +2504,17 @@ async function spreadsheetSoak(options = {}) {
       const swatch = [...dialog.querySelectorAll('input[type="color"]')].find(i => i.getAttribute('aria-label') === 'Selected cell background color');
       if (swatch && cellAt(2, 1)) { press(cellAt(2, 1)); await sleep(250); swatch.value = '#ff0000'; swatch.dispatchEvent(new Event('input', { bubbles: true })); await sleep(900); }
       ({ button, panel } = { button: dialog.querySelector('.inline-spreadsheet-convert-plate'), panel: dialog.querySelector('.inline-spreadsheet-convert-plate-panel') });
+      const before1 = snap(getWs());
       button.click(); await sleep(1300);
       const select = dialog.querySelector('select[aria-label="Spreadsheet layout"]');
       const value = (x, y) => cellAt(x, y)?.textContent.trim();
       if (select?.value !== 'plate-24' || shown(button)) fail('after converting the layout is not the 24-well plate or the button is still shown', { layout: select?.value });
       if (value(0, 0) !== 'a1' || value(2, 1) !== 'mid') dataLoss.push({ context, where: 'popup after converting', problem: 'cell contents moved or were lost', have: [value(0, 0), value(2, 1)].join('|') });
       if (!/255,\s*0,\s*0/.test(getComputedStyle(cellAt(2, 1)).backgroundColor)) fail('the red fill of a cell did not come along when converting');
+      if (!same(snap(getWs()), before1)) dataLoss.push({ context, where: 'popup after converting', problem: 'the plate popup does not hold exactly the sheet\'s values', before: JSON.stringify(before1).slice(0, 200), after: JSON.stringify(snap(getWs())).slice(0, 200) });
       [...panel.querySelectorAll('button')].find(b => b.textContent.trim() === 'Undo conversion')?.click(); await sleep(1500);
       if (select?.value !== 'custom' || dialog.querySelectorAll('.jss_worksheet tbody tr').length !== 4 || value(0, 0) !== 'a1' || !shown(button)) dataLoss.push({ context, where: 'popup after Undo conversion', problem: 'the original spreadsheet did not come back or the button did not return', rows: dialog.querySelectorAll('.jss_worksheet tbody tr').length });
+      if (!same(snap(getWs()), before1)) dataLoss.push({ context, where: 'popup after Undo conversion', problem: 'Undo conversion did not bring back exactly the sheet\'s values' });
       note('convert-undone');
       button.click(); await sleep(1300);
       update().click();
@@ -2503,6 +2526,8 @@ async function spreadsheetSoak(options = {}) {
         if (cell(0, 0)?.textContent.trim() !== 'a1' || cell(1, 2)?.textContent.trim() !== 'mid') dataLoss.push({ context, where: 'stored table', problem: 'values are not at the same row and column in the plate' });
         if (!/255,\s*0,\s*0|#ff0000/i.test(cell(1, 2)?.style.backgroundColor || '')) dataLoss.push({ context, where: 'stored table', problem: 'the cell fill did not survive converting' });
         await plateCheck(uid, 'convert-to-plate');
+        if (!same((storedJson(uid)?.data || []).map(r => r.map(v => String(v ?? ''))), before1)) dataLoss.push({ context, where: 'stored table', problem: 'the saved plate\'s data differs from the sheet\'s values' });
+        checkTableTab(uid, before1, 'convert-to-plate');
       }
 
       // 2. a 9 x 13 sheet with the plate's labels: detected as the 96-well plate, the labels are dropped
@@ -2514,6 +2539,8 @@ async function spreadsheetSoak(options = {}) {
       for (let c = 1; c <= 12; c++) ws.setValueFromCoords(c, 0, String(c), true);
       for (let r = 1; r <= 8; r++) ws.setValueFromCoords(0, r, String.fromCharCode(64 + r), true);
       ws.setValueFromCoords(1, 1, 'x1', true); ws.setValueFromCoords(12, 8, 'y9', true);
+      // text, numbers, a formula (it refers to the plate's cell C2 = the sheet's D3 after the labels are dropped), a decimal and a word with spaces
+      ws.setValueFromCoords(2, 1, '0.45', true); ws.setValueFromCoords(3, 1, '=C2*2', true); ws.setValueFromCoords(2, 2, 'Drug A 10 uM', true); ws.setValueFromCoords(4, 3, '7', true);
       await sleep(1400);
       if (!shown(button) || !/96-well/.test(button.textContent)) fail('a 9 x 13 sheet with labels A-H and 1-12 is not detected as a 96-well plate', { shown: shown(button), text: button.textContent });
       note('convert-labelled-detected');
@@ -2522,15 +2549,24 @@ async function spreadsheetSoak(options = {}) {
       if (shown(button)) fail('a sheet whose first column is not A, B, C... was still offered as a labelled plate');
       ws.setValueFromCoords(0, 3, 'C', true); await sleep(1300);
       if (!shown(button)) fail('the button did not come back after the labels were fixed');
+      const before2 = snap(ws);
       button.click(); await sleep(1300);
+      const after2 = snap(getWs());
+      const expected2 = Array.from({ length: 8 }, (_, r) => Array.from({ length: 12 }, (__, c) => before2[r + 1]?.[c + 1] ?? ''));
+      expected2[0][2] = '=B1*2';
+      if (!same(after2, expected2)) dataLoss.push({ context, where: 'popup after converting (labelled)', problem: 'the plate does not hold the sheet\'s values, shifted past the dropped labels (formula references move with them)', first: JSON.stringify(after2.slice(0, 4).map(r => r.slice(0, 5))) });
       update().click();
       await waitPopupGone(); await sleep(config.settleMs);
-      const grid2 = Array.from({ length: 8 }, () => Array.from({ length: 12 }, () => '')); grid2[0][0] = 'x1'; grid2[7][11] = 'y9';
+      const grid2 = Array.from({ length: 8 }, () => Array.from({ length: 12 }, () => '')); grid2[0][0] = 'x1'; grid2[7][11] = 'y9'; grid2[0][1] = '0.45'; grid2[0][2] = '=B1*2'; grid2[1][1] = 'Drug A 10 uM'; grid2[2][3] = '7';
       models.set(uid2, { label: 'labelled sheet', grid: grid2, plate: true });
       cell = storedPlate(uid2, 8, 12, 'convert-to-plate labelled');
       if (cell) {
         if (cell(0, 0)?.textContent.trim() !== 'x1' || cell(7, 11)?.textContent.trim() !== 'y9') dataLoss.push({ context, where: 'stored table', problem: 'labelled sheet: values are not where the plate wells are, or the labels were kept as data' });
         await plateCheck(uid2, 'convert-to-plate labelled');
+        const shownText = expected2.map((cells, r) => cells.map((text, c) => cell(r, c)?.textContent.trim() ?? ''));
+        const want2 = expected2.map(cells => cells.map(text => (text === '=B1*2' ? '0.9' : text)));
+        if (!same(shownText, want2)) dataLoss.push({ context, where: 'stored table', problem: 'labelled sheet: the wells of the saved plate do not show the sheet\'s values (a formula shows its result)', first: JSON.stringify(shownText.slice(0, 3).map(r => r.slice(0, 5))) });
+        checkTableTab(uid2, want2, 'convert-to-plate labelled');
       }
       await save();
       await verify('convert-to-plate: saved', true);
