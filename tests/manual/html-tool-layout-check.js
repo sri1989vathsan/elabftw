@@ -2,7 +2,7 @@
  * Check that opening and closing an HTML tool leaves the editor page as it was: the editor's sticky toolbar (menu bar and icon row) docks at the same
  * place under the top bars, the page is as wide as before and nothing the panel set stays behind on the body.
  *
- *   node tests/manual/html-tool-layout-check.js [base-url]
+ *   node tests/manual/html-tool-layout-check.js [base-url] [--broken]     (--broken: leaves the toolbar stale after closing; the check must then fail)
  *
  * Needs the app (the tools feature on), headless Chrome and alice.tester as a sysadmin (a tool is installed through the registry). On a scratch experiment
  * with a long text, in edit mode and scrolled so that the toolbar is docked, it records where the toolbar is (top, left, width), the width of the page and the
@@ -14,6 +14,7 @@ const { startChrome, sleep } = require('./cdp-lib');
 
 const root = path.join(__dirname, '..', '..');
 const args = process.argv.slice(2);
+const broken = args.includes('--broken');
 const base = args.find(a => /^https?:/.test(a)) || 'http://localhost:8973';
 const results = [];
 const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail: ok ? undefined : detail }); };
@@ -23,9 +24,16 @@ async function browserPart() {
   const chrome = await startChrome(1500, 1000);
   let expId = 0; let toolId = 0;
   const api = (method, url, body) => chrome.js(`const r = await fetch('/api/v2/${url}', { method: '${method}', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content }, body: ${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'} }); return { status: r.status, loc: r.headers.get('Location') };`);
-  const snapshot = () => chrome.js(`const header = document.querySelector('.tox-editor-header'); const r = header ? header.getBoundingClientRect() : null; const doc = document.getElementById('container');
-    return { scroll: Math.round(window.scrollY), top: r ? Math.round(r.top) : null, left: r ? Math.round(r.left) : null, width: r ? Math.round(r.width) : null, container: doc ? Math.round(doc.getBoundingClientRect().width) : null,
-      bodyClass: document.body.className.split(/\\s+/).filter(c => /html-tool/.test(c)).join(' '), bodyStyle: document.body.getAttribute('style') || '', headerStyle: header ? (header.getAttribute('style') || '') : '' }`);
+  // where the sticky toolbar is, and where it must be: just under the navbar (when it is showing) and the entry's action bar, at the width of the editor
+  const snapshot = () => chrome.js(`const header = document.querySelector('.tox-editor-header'); const r = header ? header.getBoundingClientRect() : null;
+    const navbar = document.getElementById('main-navbar'); const entityBar = document.getElementById('entityToolbar'); const editor = document.querySelector('.tox-tinymce'); const e = editor ? editor.getBoundingClientRect() : null;
+    const navHeight = navbar && !navbar.classList.contains('hidden') ? navbar.getBoundingClientRect().height : 0;
+    const docked = !!header && /fixed|sticky/.test(getComputedStyle(header).position);
+    return { scroll: Math.round(window.scrollY), docked, top: r ? Math.round(r.top) : null, expectedTop: Math.round(navHeight + (entityBar ? entityBar.getBoundingClientRect().height : 0)), left: r ? Math.round(r.left) : null, width: r ? Math.round(r.width) : null,
+      editorLeft: e ? Math.round(e.left) : null, editorWidth: e ? Math.round(e.width) : null, navHidden: !!navbar && navbar.classList.contains('hidden'),
+      bodyClass: document.body.className.split(/\\s+/).filter(c => /html-tool/.test(c)).join(' '), bodyStyle: document.body.getAttribute('style') || '' }`);
+  // docked: under the bars, at the editor's width; not docked (the editor's own top is on screen): the toolbar is the editor's first row
+  const placedRight = s => s.top !== null && Math.abs(s.left - s.editorLeft) <= 2 && Math.abs(s.width - s.editorWidth) <= 2 && (!s.docked || Math.abs(s.top - s.expectedTop) <= 2);
   try {
     await chrome.login(base, 'alice.tester@example.test', 'Zz-Test-Pass-4821!');
     await chrome.nav(`${base}/experiments.php`);
@@ -49,16 +57,17 @@ async function browserPart() {
       await chrome.js(`for (let i = 0; i < 240 && !document.body.classList.contains('html-tool-workspace-open'); i++) await new Promise(r => setTimeout(r, 250)); return 1`);
       await sleep(2000);
       const open = await snapshot();
-      check(`L1 ${label}: the tool opens and the page makes room for it`, /html-tool-workspace-open/.test(open.bodyClass) && open.container < before.container, JSON.stringify({ before, open }));
+      check(`L1 ${label}: the tool opens (the page makes room) and the toolbar is still placed right`, /html-tool-workspace-open/.test(open.bodyClass) && placedRight(before) && placedRight(open), JSON.stringify({ before, open }));
       await chrome.js(`document.getElementById('htmlToolMaximize').click(); return 1`);
       await sleep(800);
       await chrome.js(`document.getElementById('htmlToolMaximize').click(); return 1`);
       await sleep(800);
       await chrome.js(`document.getElementById('htmlToolClose').click(); return 1`);
       await sleep(2000);
+      // --broken: leave the toolbar as a stale docking would (the narrow width of the open workspace, too low), to see that the check notices
+      if (broken) await chrome.js(`const h = document.querySelector('.tox-editor-header'); h.style.cssText = 'position: fixed; left: 41px; top: 120px; width: 712px;'; return 1`);
       const after = await snapshot();
-      const same = ['top', 'left', 'width', 'container'].every(k => Math.abs((after[k] ?? 0) - (before[k] ?? 0)) <= 1);
-      check(`L2 ${label}: after closing the tool the toolbar and the page are where they were`, same && after.bodyClass === '' && after.bodyStyle === before.bodyStyle, JSON.stringify({ before, after }));
+      check(`L2 ${label}: after closing the tool the toolbar is under the bars at the editor's width and nothing is left on the body`, placedRight(after) && after.bodyClass === '' && after.bodyStyle === before.bodyStyle, JSON.stringify({ before, after }));
     }
   } finally {
     if (toolId > 0) { try { await api('DELETE', `html_tools/${toolId}`); } catch { /* scratch only */ } }
@@ -73,6 +82,11 @@ async function browserPart() {
   }
   const failed = results.filter(r => !r.ok);
   results.forEach(r => console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.detail ? ' :: ' + r.detail : ''}`));
+  if (broken) {
+    const caught = failed.filter(r => /^L2/.test(r.name));
+    console.log(caught.length > 0 ? `self-test OK: the check caught the stale toolbar (${caught.length} problem(s))` : 'self-test FAILED: the check did not notice a stale toolbar');
+    process.exit(caught.length > 0 ? 0 : 1);
+  }
   console.log(failed.length === 0 ? 'ALL OK' : `${failed.length} problem(s)`);
   process.exit(failed.length === 0 ? 0 : 1);
 })();

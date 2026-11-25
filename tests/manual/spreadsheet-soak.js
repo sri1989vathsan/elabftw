@@ -1404,7 +1404,15 @@ async function spreadsheetSoak(options = {}) {
     window.removeEventListener('message', onReady);
     return ready ? driver : null;
   };
-  const toolbarBox = () => { const header = document.querySelector('.tox-editor-header'); const r = header ? header.getBoundingClientRect() : null; const container = document.getElementById('container'); return r ? { top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width), container: container ? Math.round(container.getBoundingClientRect().width) : 0 } : null; };
+  // the sticky toolbar of the editor: where it is, and where it must be (under the navbar when it shows and the action bar, at the width of the editor)
+  const toolbarBox = () => {
+    const header = document.querySelector('.tox-editor-header'); const r = header ? header.getBoundingClientRect() : null;
+    const navbar = document.getElementById('main-navbar'); const entityBar = document.getElementById('entityToolbar'); const editor = document.querySelector('.tox-tinymce'); const e = editor ? editor.getBoundingClientRect() : null;
+    const navHeight = navbar && !navbar.classList.contains('hidden') ? navbar.getBoundingClientRect().height : 0;
+    const docked = !!header && /fixed|sticky/.test(getComputedStyle(header).position);
+    return r && e ? { top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width), expectedTop: Math.round(navHeight + (entityBar ? entityBar.getBoundingClientRect().height : 0)), editorLeft: Math.round(e.left), editorWidth: Math.round(e.width), docked } : null;
+  };
+  const toolbarPlacedRight = box => !!box && Math.abs(box.left - box.editorLeft) <= 2 && Math.abs(box.width - box.editorWidth) <= 2 && (!box.docked || Math.abs(box.top - box.expectedTop) <= 2);
 
   const scenarios = {
     async 'plate-day'() {
@@ -3985,8 +3993,7 @@ async function spreadsheetSoak(options = {}) {
         document.getElementById('htmlToolClose').click();
         await sleep(1800);
         const after = toolbarBox();
-        const same = before && after && ['top', 'left', 'width', 'container'].every(k => Math.abs(after[k] - before[k]) <= 1);
-        if (!same || document.body.className.split(/\s+/).some(c => /html-tool/.test(c))) dataLoss.push({ context, where: 'layout', problem: `scrolled to ${y}: the toolbar/page is ${JSON.stringify(after)} after closing the tool, it was ${JSON.stringify(before)}` });
+        if (!toolbarPlacedRight(after) || document.body.className.split(/\s+/).some(c => /html-tool/.test(c))) dataLoss.push({ context, where: 'layout', problem: `scrolled to ${y}: the toolbar is ${JSON.stringify(after)} after closing the tool (it was ${JSON.stringify(before)}): not under the bars at the width of the editor` });
       }
       window.scrollTo(0, 0);
       await verify('html-tool-layout-restored: final', true);
