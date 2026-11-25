@@ -17,7 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { startChrome, sleep, setHtmlToolsSwitch } = require('./cdp-lib');
+const { startChrome, sleep, setHtmlToolsSwitch, cleanHtmlToolTestData } = require('./cdp-lib');
 
 const root = path.join(__dirname, '..', '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -119,6 +119,7 @@ async function browserPart() {
     await chrome.login(base, 'alice.tester@example.test', 'Zz-Test-Pass-4821!');
     await chrome.nav(`${base}/experiments.php`);
     await setHtmlToolsSwitch(chrome, true);   // the feature is off until a sysadmin turns it on
+    await cleanHtmlToolTestData(chrome);   // tools left by an interrupted run
     await chrome.nav(`${base}/experiments.php`);
     const text = read('tests/manual/html-tool-bridge-driver.html');
     const up = await chrome.js(`const f = new FormData(); f.append('file', new File([${JSON.stringify(text)}], 'driver.html', { type: 'text/html' })); f.append('name', 'Protocol check driver');
