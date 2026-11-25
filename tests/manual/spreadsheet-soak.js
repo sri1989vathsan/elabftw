@@ -2535,6 +2535,94 @@ async function spreadsheetSoak(options = {}) {
       await save();
       await verify('convert-to-plate: saved', true);
     },
+    // Resizing through the popup's Rows and Columns boxes: Insert big sheets (20 x 30, 50 x 20), Edit a sheet with data, a fill and a wide
+    // column: grow with typing + the Apply button, step the box with the spinner (stepUp) + Apply, shrink, an empty or fractional value, a
+    // value above 400 (must be clamped AND say so), Undo, Update, save. Values, fill and column width must survive each change; a
+    // well plate must keep its boxes locked. The record is the sheet's own values (checked in the page and after a reload).
+    async 'resize-through-popup'() {
+      for (const [rows, cols] of [[20, 30], [50, 20]]) {
+        const big = await createTable(`inserted ${rows}x${cols}`, { rows, cols });
+        if (!big) continue;
+        const t = tableEl(big);
+        if (!t || t.rows.length - 1 !== rows || t.rows[0].cells.length - 1 !== cols) fail(`an inserted ${rows} x ${cols} sheet is ${t ? t.rows.length - 1 : '?'} x ${t ? t.rows[0].cells.length - 1 : '?'}`);
+        else note('insert-big-sheet');
+        await typeInto(big, rows - 1, cols - 1, 'last');
+      }
+      await verify('resize-through-popup: big inserts', true);
+      const seed = Array.from({ length: 6 }, (_, r) => Array.from({ length: 5 }, (_, c) => (r < 3 && c < 3 ? `v${r}${c}` : '')));
+      const before = new Set(api.snapshot(false).map(snap => snap.uid));
+      editor.focus();
+      editor.execCommand('elabftwInsertSpreadsheetData', false, { data: seed, displayData: seed, rows: 6, cols: 5, kind: 'standard', caption: '', cellStyles: { A1: 'background-color: #ff0000;', B2: 'font-weight: bold;' }, colWidths: { 0: 230 } });
+      await sleep(1000);
+      const added = newTablesSince(before);
+      if (added.length !== 1) { fail(`resize-through-popup: ${added.length} spreadsheets were made, expected 1`); return; }
+      const uid = added[0].uid;
+      models.set(uid, { label: 'resize through popup', grid: seed.map(row => row.slice()), plate: false });
+      const dialog = await openPopupFor(uid);
+      const rowsBox = dialog.querySelector('input[aria-label="Rows"]');
+      const colsBox = dialog.querySelector('input[aria-label="Columns"]');
+      const applyButton = dialog.querySelector('button[aria-label="Apply row and column count"]');
+      if (!rowsBox || !colsBox || !applyButton) { fail('the popup lacks the Rows or Columns box or the Apply button'); return; }
+      if (rowsBox.disabled || colsBox.disabled || applyButton.disabled) fail('the size boxes or Apply are disabled for a plain sheet', { rows: rowsBox.disabled, cols: colsBox.disabled, apply: applyButton.disabled });
+      const size = () => ({ rows: dialog.querySelectorAll('.jss_worksheet tbody tr').length, cols: dialog.querySelectorAll('.jss_worksheet thead td[data-x]').length });
+      const cell = (x, y) => dialog.querySelector(`td[data-x="${x}"][data-y="${y}"]`);
+      const setBox = (box, value) => { box.focus(); box.value = String(value); box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true })); };
+      const expectSize = async (label, rows, cols) => {
+        for (let i = 0; i < 40 && (size().rows !== rows || size().cols !== cols); i++) await sleep(100);
+        const got = size();
+        if (got.rows !== rows || got.cols !== cols) fail(`${label}: the popup grid is ${got.rows} x ${got.cols}, expected ${rows} x ${cols}`);
+        else note('popup-resized');
+        if (Number(rowsBox.value) !== rows || Number(colsBox.value) !== cols) fail(`${label}: the boxes show ${rowsBox.value} x ${colsBox.value}, expected ${rows} x ${cols}`);
+      };
+      const keeps = label => {
+        if (cell(0, 0)?.textContent.trim() !== 'v00' || cell(2, 2)?.textContent.trim() !== 'v22') dataLoss.push({ context, where: `popup ${label}`, problem: 'values were lost by a size change', have: [cell(0, 0)?.textContent, cell(2, 2)?.textContent].join('|') });
+        if (!/255,\s*0,\s*0/.test(getComputedStyle(cell(0, 0)).backgroundColor)) dataLoss.push({ context, where: `popup ${label}`, problem: 'the red fill of A1 was lost by a size change' });
+        if (cell(0, 0).getBoundingClientRect().width < 200) fail(`${label}: column A lost its 230 px width`, { width: cell(0, 0).getBoundingClientRect().width });
+      };
+      setBox(rowsBox, 20); setBox(colsBox, 30); applyButton.click();
+      await expectSize('typing 20 x 30 and Apply', 20, 30); keeps('after growing');
+      rowsBox.stepUp(); rowsBox.dispatchEvent(new Event('input', { bubbles: true })); rowsBox.dispatchEvent(new Event('change', { bubbles: true }));
+      colsBox.stepUp(); colsBox.dispatchEvent(new Event('input', { bubbles: true })); colsBox.dispatchEvent(new Event('change', { bubbles: true }));
+      applyButton.click();
+      await expectSize('spinner arrows and Apply', 21, 31); keeps('after the spinner');
+      setBox(rowsBox, ''); applyButton.click(); await sleep(600);
+      if (size().rows !== 21) fail('an empty Rows box changed the grid', size());
+      setBox(rowsBox, 7.5); applyButton.click(); await sleep(600);
+      if (size().rows !== 21 && size().rows !== 7) fail('a fractional Rows value left an odd grid', size());
+      setBox(rowsBox, 4); setBox(colsBox, 3); applyButton.click();
+      await expectSize('shrinking to 4 x 3', 4, 3); keeps('after shrinking');
+      dialog.querySelector('button[aria-label="Undo"]')?.click(); await sleep(900);
+      if (size().rows <= 4) fail('Undo of a shrink did not bring the larger size back', size()); else note('popup-resize-undo');
+      keeps('after undoing the shrink');
+      const textBefore = dialog.textContent;
+      setBox(rowsBox, 500); applyButton.click(); await sleep(1500);
+      if (size().rows !== 400) fail('500 rows was not set to 400', size());
+      const said = [...dialog.querySelectorAll('[role="status"], .text-danger, .inline-spreadsheet-size-hint, .inline-spreadsheet-status')].some(el => /400|maximum|largest|too (large|many)|limit/i.test(el.textContent))
+        || (dialog.textContent !== textBefore && /(at most|maximum|limited to|largest) \D{0,20}400|400 (is the|rows is the) (maximum|limit)/i.test(dialog.textContent));
+      if (!said) fail('a size above 400 was set to 400 without any visible message');
+      setBox(rowsBox, 12); setBox(colsBox, 9); applyButton.click();
+      await expectSize('final 12 x 9', 12, 9); keeps('before Update');
+      [...dialog.querySelectorAll('button')].find(b => /^Update/.test(b.textContent.trim()))?.click();
+      await waitPopupGone(); await sleep(config.settleMs);
+      const stored = tableEl(uid);
+      const rowsStored = stored ? stored.rows.length - 1 : 0;
+      const colsStored = stored ? stored.rows[0].cells.length - 1 : 0;
+      if (rowsStored !== 12 || colsStored !== 9) fail(`Update did not store 12 x 9: the stored table is ${rowsStored} x ${colsStored}`);
+      else note('resize-stored');
+      models.set(uid, { label: 'resize through popup', grid: Array.from({ length: 12 }, (_, r) => Array.from({ length: 9 }, (_, c) => (r < 3 && c < 3 ? `v${r}${c}` : ''))), plate: false });
+      if (stored?.rows[1]?.cells[1]?.textContent.trim() !== 'v00' || !/255,\s*0,\s*0|#ff0000/i.test(stored?.rows[1]?.cells[1]?.style.backgroundColor || '')) dataLoss.push({ context, where: 'stored table', problem: 'value or fill of A1 lost after resizing and Update' });
+      await save();
+      await verify('resize-through-popup: saved', true);
+      const plate = await createTable('resize plate', { plate: 96 });
+      if (plate) {
+        const plateDialog = await openPopupFor(plate);
+        const pr = plateDialog.querySelector('input[aria-label="Rows"]');
+        if (pr && !pr.disabled) fail('a well plate popup lets the number of rows be edited');
+        else note('plate-locked');
+        [...plateDialog.querySelectorAll('button')].find(b => /^Cancel/.test(b.textContent.trim()))?.click();
+        await waitPopupGone();
+      }
+    },
     // The editor's Find and replace marks its matches in the stored table, hidden behind the grid: the grid cells that hold a match
     // must be marked too (the current one stronger), and the marks must go when the search is closed.
     // A sheet wider than the popup must scroll sideways, with the scrollbar inside the visible dialog (not below the fold), and the
