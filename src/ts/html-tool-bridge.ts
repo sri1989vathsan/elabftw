@@ -4,7 +4,7 @@
  * The tools run in a sandboxed iframe (HtmlToolsPanel, no allow-same-origin), so they cannot touch the page or the
  * session; the only way out is window.parent.postMessage. A message is taken only when it comes from that iframe's
  * window and has the shape below; whatever it carries is rebuilt here (plain strings, colours checked) and inserted
- * through the editor's own spreadsheet command, so a tool can add content but not run anything on the page.
+ * through the editor's own spreadsheet command, so a tool can offer content but not run anything on the page, and nothing is written into the text until the user presses Insert at cursor.
  *
  * Messages ({ elabftw: 1, type, ... }):
  *  - insert-plate   a well plate: { plateSize, caption?, wells: { A1: { label?, group? }, ... },
@@ -219,6 +219,88 @@ async function insertIntoEditor(message: Raw): Promise<string | null> {
   }
 }
 
+const MAX_PENDING = 5;
+
+/** A few words for what a tool wants to insert, as shown on the Insert button's bar. */
+function describeInsertion(message: Raw): string {
+  switch (message.type) {
+  case 'insert-plate': return `a ${text(message.plateSize, 4)}-well plate${typeof message.caption === 'string' && message.caption !== '' ? ` “${message.caption.slice(0, 40)}”` : ''}`;
+  case 'insert-table': return `a table${typeof message.caption === 'string' && message.caption !== '' ? ` “${message.caption.slice(0, 40)}”` : ''} (${Array.isArray(message.rows) ? message.rows.length : 0} rows)`;
+  case 'insert-protocol': return `a protocol (${Array.isArray(message.sections) ? message.sections.length : 0} parts)`;
+  case 'insert-text': return `text “${text(message.text, 40).replace(/\s+/g, ' ').trim()}${text(message.text, 41).length > 40 ? '…' : ''}”`;
+  default: return 'something eLabFTW does not know';
+  }
+}
+
+/** The bar above the tool that holds what the tool wants to insert; the user's press of Insert at cursor is what writes. */
+function insertBar(): HTMLElement | null {
+  let bar = document.getElementById('htmlToolInsertBar');
+  if (bar) return bar;
+  const header = document.querySelector('#htmlToolWorkspace .html-tool-workspace-header');
+  if (!header) return null;
+  bar = document.createElement('div');
+  bar.id = 'htmlToolInsertBar';
+  bar.className = 'html-tool-insert-bar';
+  bar.setAttribute('role', 'status');
+  bar.hidden = true;
+  header.after(bar);
+  return bar;
+}
+
+function queueInsertion(message: Raw, frameWindow: Window, getFrameWindow: () => Window | null | undefined): void {
+  const bar = insertBar();
+  if (!bar) return;
+  while (bar.children.length >= MAX_PENDING) bar.firstElementChild?.remove();
+  const item = document.createElement('div');
+  item.className = 'html-tool-insert-item';
+  item.dataset.insertType = String(message.type);
+  const label = document.createElement('span');
+  label.className = 'html-tool-insert-label';
+  label.textContent = `The tool has ${describeInsertion(message)} ready`;
+  const insert = document.createElement('button');
+  insert.type = 'button';
+  insert.className = 'btn btn-sm html-tool-insert-button';
+  insert.dataset.action = 'insert';
+  insert.innerHTML = '<i class="fas fa-arrow-right-to-bracket fa-fw mr-1" aria-hidden="true"></i>Insert at cursor';
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.className = 'btn btn-sm html-tool-insert-dismiss';
+  dismiss.dataset.action = 'dismiss';
+  dismiss.textContent = 'Dismiss';
+  const finish = (): void => {
+    item.remove();
+    bar.hidden = bar.children.length === 0;
+  };
+  dismiss.addEventListener('click', finish);
+  insert.addEventListener('click', () => {
+    // only what the tool that is open now sent can be inserted (a tool that was closed or reloaded since is not asked again)
+    if (getFrameWindow() !== frameWindow) {
+      finish();
+      return;
+    }
+    const notify = new Notification();
+    insert.disabled = true;
+    void (async (): Promise<void> => {
+      let problem: string | null;
+      try {
+        problem = await insertIntoEditor(message);
+      } catch (error) {
+        console.error(error);
+        problem = 'Could not insert what the tool sent.';
+      }
+      if (problem) {
+        notify.error(problem);
+      } else {
+        notify.success('Inserted into the main text');
+      }
+      finish();
+    })();
+  });
+  item.append(label, insert, dismiss);
+  bar.append(item);
+  bar.hidden = false;
+}
+
 /** Listens for messages from the tool iframe; call once. */
 export function listenForHtmlToolMessages(getFrameWindow: () => Window | null | undefined): void {
   window.addEventListener('message', event => {
@@ -246,17 +328,7 @@ export function listenForHtmlToolMessages(getFrameWindow: () => Window | null | 
       void handleEntryRequest(message).then(answer => frameWindow.postMessage(answer, '*'));
       return;
     }
-    const notify = new Notification();
-    void (async (): Promise<void> => {
-      let problem: string | null;
-      try {
-        problem = await insertIntoEditor(message);
-      } catch (error) {
-        console.error(error);
-        problem = 'Could not insert what the tool sent.';
-      }
-      if (problem) notify.error(problem);
-      else notify.success('Inserted into the main text');
-    })();
+    // a tool never writes into the text by itself: what it sends waits in a bar above the tool until the user presses Insert at cursor
+    queueInsertion(message, frameWindow, getFrameWindow);
   });
 }
