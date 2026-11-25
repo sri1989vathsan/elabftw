@@ -8,7 +8,7 @@
   import { Notification as AppNotification } from '../Notifications.class';
   import { applyMention, extractMentionQuery, wrapMentionsAsHtml, stripMentionHtml } from '../mentions';
   import { fetchLinkPreviewLabel, handleLinkPreviewPaste } from '../linkPreview';
-  import { parseStepEntityLink, stepPlainText } from '../pm-task-items';
+  import { parseStepEntityLink, publishPmTaskItems, stepPlainText } from '../pm-task-items';
   import ProjectCanvas from './ProjectCanvas.svelte';
 
   // Closes the @mention dropdown on any click outside its own container --
@@ -1813,11 +1813,22 @@
     newCommentText = '';
     weblinkUrl = '';
     weblinkLabel = '';
+    // not the previous task's items while this one's load
+    detailEntityLinks = [];
+    detailSteps = [];
     void loadComments(task.id);
     void loadEntityLinks(task.id);
     void loadSteps(task.id);
     window.dispatchEvent(new CustomEvent('elabftw:pm-task-link-target', { detail: { id: task.id, title: task.body } }));
   }
+
+  // Tells the Search side panel which items the open (or new, id 0) card has, to mark them there
+  $: panelTaskId = creatingNewTask ? 0 : detailTask?.id ?? null;
+  $: publishPmTaskItems(
+    panelTaskId,
+    creatingNewTask ? draftEntityLinks : detailEntityLinks,
+    creatingNewTask ? draftSteps : detailSteps.map(step => step.body),
+  );
 
   function closeDetail(): void {
     detailTask = null;

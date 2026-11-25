@@ -8,7 +8,7 @@ import { entity } from './getEntity';
 import { Action, EntityType, LinkSubModel, Model } from './interfaces';
 import { confirmLeaveEditing, escapeHTML, isEditingEntity, reloadElements } from './misc';
 import { notify } from './notify';
-import { buildStepBody } from './pm-task-items';
+import { buildStepBody, PM_TASK_ITEMS_EVENT, pmItemKey, type PmTaskItems } from './pm-task-items';
 import SidePanel from './SidePanel.class';
 
 // Set by ProjectManagementBoard.svelte while a task's detail dialog is open,
@@ -17,6 +17,9 @@ import SidePanel from './SidePanel.class';
 // (not per-instance) since FavoriteFilters is constructed more than once
 // (see the constructor's own comment on that) but they all share one panel.
 let activePmTask: { id: number; title: string } | null = null;
+// What that task has right now (published by the dialogs, see pm-task-items.ts),
+// to mark the results already linked or added as a step.
+let pmTaskItems: PmTaskItems | null = null;
 
 const PM_TASK_ENTITY_TYPE: Partial<Record<FavoriteFilterTarget, string>> = {
   experiments: 'experiments',
@@ -138,6 +141,10 @@ export default class FavoriteFilters extends SidePanel {
     window.addEventListener('elabftw:pm-task-link-target', (event: Event) => {
       activePmTask = (event as CustomEvent<{ id: number; title: string } | null>).detail;
       if (this.resultsLoaded) this.apply();
+    });
+    window.addEventListener(PM_TASK_ITEMS_EVENT, (event: Event) => {
+      pmTaskItems = (event as CustomEvent<PmTaskItems>).detail;
+      this.markPmButtons();
     });
   }
 
@@ -529,9 +536,12 @@ export default class FavoriteFilters extends SidePanel {
       pmStepIcon.className = 'fas fa-list-ol fa-fw';
       pmStepIcon.setAttribute('aria-hidden', 'true');
       pmStep.append(pmStepIcon);
+      pmStep.dataset.pmMark = 'steps';
+      pmStep.dataset.pmKey = pmItemKey(pmEntityType, result.id);
       pmStep.addEventListener('click', () => {
         void this.insertPmTaskStep(result, pmEntityType, pmStep);
       });
+      this.markPmButton(pmStep);
       heading.append(pmStep);
 
       const pmLink = document.createElement('button');
@@ -543,9 +553,12 @@ export default class FavoriteFilters extends SidePanel {
       pmIcon.className = 'fas fa-list-check fa-fw';
       pmIcon.setAttribute('aria-hidden', 'true');
       pmLink.append(pmIcon);
+      pmLink.dataset.pmMark = 'linked';
+      pmLink.dataset.pmKey = pmItemKey(pmEntityType, result.id);
       pmLink.addEventListener('click', () => {
         void this.insertPmTaskLink(result, pmEntityType, pmLink);
       });
+      this.markPmButton(pmLink);
       heading.append(pmLink);
     }
     item.append(heading);
@@ -660,15 +673,39 @@ export default class FavoriteFilters extends SidePanel {
         entity_type: entityType,
         entity_id: result.id,
       });
-      button.title = `Linked to task: ${activePmTask.title}`;
-      button.setAttribute('aria-label', button.title);
-      button.querySelector('i')?.classList.replace('fa-list-check', 'fa-check');
+      // the dialog reloads its list and publishes it, which marks this button (markPmButton)
       window.dispatchEvent(new CustomEvent('elabftw:pm-entity-link-added'));
     } catch (error) {
       notify.error(error instanceof Error ? error.message : 'Could not link that item.');
     } finally {
       button.disabled = false;
+      this.markPmButton(button);
     }
+  }
+
+  // Marks a result's "Link to task" / "Add as step" button when the open task already has that item,
+  // and puts it back when it was removed again (live: the dialogs publish every change).
+  private markPmButton(button: HTMLButtonElement): void {
+    const key = button.dataset.pmKey;
+    const kind = button.dataset.pmMark === 'steps' ? 'steps' : 'linked';
+    if (!key || !activePmTask) return;
+    button.dataset.pmBaseTitle ??= button.title;
+    const on = pmTaskItems !== null && pmTaskItems.taskId === activePmTask.id && pmTaskItems[kind].includes(key);
+    const icon = button.querySelector('i');
+    icon?.classList.toggle('fa-check', on);
+    icon?.classList.toggle(kind === 'steps' ? 'fa-list-ol' : 'fa-list-check', !on);
+    button.classList.toggle('active', on);
+    button.disabled = on;
+    button.title = on
+      ? `${kind === 'steps' ? 'Already a step' : 'Already linked'} on task: ${activePmTask.title}`
+      : button.dataset.pmBaseTitle;
+    button.setAttribute('aria-label', button.title);
+  }
+
+  private markPmButtons(): void {
+    document.querySelectorAll<HTMLButtonElement>('#favoriteFilterResults button[data-pm-key]').forEach(button => {
+      this.markPmButton(button);
+    });
   }
 
   // Same idea as insertPmTaskLink() just above, but adds the result as a
@@ -717,15 +754,13 @@ export default class FavoriteFilters extends SidePanel {
       });
       window.dispatchEvent(new CustomEvent('elabftw:pm-entity-link-added'));
       await ApiC.post(`${Model.Todolist}/${task.id}/steps`, { body, notifOnSaved: 0 });
-      button.title = `Added as a step and linked on task: ${task.title}`;
-      button.setAttribute('aria-label', button.title);
-      button.querySelector('i')?.classList.replace('fa-list-ol', 'fa-check');
       window.dispatchEvent(new CustomEvent('elabftw:pm-step-added'));
       notify.success();
     } catch (error) {
       notify.error(error instanceof Error ? error.message : 'Could not add that item as a step.');
     } finally {
       button.disabled = false;
+      this.markPmButton(button);
     }
   }
 
