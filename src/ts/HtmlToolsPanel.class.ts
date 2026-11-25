@@ -232,6 +232,31 @@ export default class HtmlToolsPanel extends SidePanel {
     workspace.removeAttribute('hidden');
     document.body.classList.add('html-tool-workspace-open');
     iframe.focus();
+    this.refreshEditorLayout();
+  }
+
+  /**
+   * The tool workspace narrows the page (padding on #container); TinyMCE docks the sticky toolbar from the width and offsets it measured at the last
+   * scroll or resize, so after the workspace opens, closes or is maximised the toolbar kept the old width and place (too low, over the text and the
+   * action bar). Everything that measures the page is told to measure again, once the new layout is in place and once more a frame later.
+   */
+  private refreshEditorLayout(): void {
+    const measure = (): void => {
+      window.dispatchEvent(new Event('resize'));
+      window.dispatchEvent(new Event('scroll'));
+      const editors = (window as unknown as { tinymce?: { editors?: { dispatch: (name: string) => void; initialized?: boolean }[] } }).tinymce?.editors ?? [];
+      editors.forEach(editor => {
+        if (!editor.initialized) return;
+        editor.dispatch('ResizeWindow');
+        editor.dispatch('ScrollWindow');
+        editor.dispatch('ResizeContent');
+      });
+      window.dispatchEvent(new CustomEvent('elabftw-spreadsheet-resync'));
+    };
+    window.requestAnimationFrame(() => {
+      measure();
+      window.requestAnimationFrame(measure);
+    });
   }
 
   /** What a tool offered to insert is dropped when that tool is closed, reloaded or replaced. */
@@ -259,6 +284,7 @@ export default class HtmlToolsPanel extends SidePanel {
     icon.classList.toggle('fa-compress', maximized);
     button.title = maximized ? 'Restore sidebar' : 'Maximize';
     button.setAttribute('aria-label', button.title);
+    this.refreshEditorLayout();
   }
 
   private closeWorkspace(): void {
@@ -270,6 +296,7 @@ export default class HtmlToolsPanel extends SidePanel {
     workspace?.classList.remove('html-tool-workspace-maximized');
     workspace?.toggleAttribute('hidden', true);
     document.body.classList.remove('html-tool-workspace-open', 'html-tool-workspace-is-maximized');
+    this.refreshEditorLayout();
   }
 
   private initializeWorkspaceResizer(): void {
@@ -292,6 +319,7 @@ export default class HtmlToolsPanel extends SidePanel {
         resizer.removeEventListener('pointerup', finish);
         resizer.removeEventListener('pointercancel', finish);
         document.body.classList.remove('html-tool-workspace-resizing');
+        this.refreshEditorLayout();
         localStorage.setItem(
           HtmlToolsPanel.WORKSPACE_WIDTH_KEY,
           getComputedStyle(document.documentElement).getPropertyValue('--html-tool-workspace-width').trim(),
