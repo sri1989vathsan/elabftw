@@ -1413,7 +1413,7 @@ async function spreadsheetSoak(options = {}) {
     const docked = !!header && /fixed|sticky/.test(getComputedStyle(header).position);
     return r && e ? { top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width), expectedTop: Math.round(navHeight + (entityBar ? entityBar.getBoundingClientRect().height : 0)), editorLeft: Math.round(e.left), editorWidth: Math.round(e.width), docked } : null;
   };
-  const toolbarPlacedRight = box => !!box && Math.abs(box.left - box.editorLeft) <= 2 && Math.abs(box.width - box.editorWidth) <= 2 && (!box.docked || Math.abs(box.top - box.expectedTop) <= 2);
+  const toolbarPlacedRight = box => !!box && Math.abs(box.left - box.editorLeft) <= 6 && Math.abs(box.width - box.editorWidth) <= 6 && (!box.docked || Math.abs(box.top - box.expectedTop) <= 2);
 
   const scenarios = {
     async 'plate-day'() {

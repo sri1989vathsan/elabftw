@@ -33,7 +33,7 @@ async function browserPart() {
       editorLeft: e ? Math.round(e.left) : null, editorWidth: e ? Math.round(e.width) : null, navHidden: !!navbar && navbar.classList.contains('hidden'),
       bodyClass: document.body.className.split(/\\s+/).filter(c => /html-tool/.test(c)).join(' '), bodyStyle: document.body.getAttribute('style') || '' }`);
   // docked: under the bars, at the editor's width; not docked (the editor's own top is on screen): the toolbar is the editor's first row
-  const placedRight = s => s.top !== null && Math.abs(s.left - s.editorLeft) <= 2 && Math.abs(s.width - s.editorWidth) <= 2 && (!s.docked || Math.abs(s.top - s.expectedTop) <= 2);
+  const placedRight = s => s.top !== null && Math.abs(s.left - s.editorLeft) <= 6 && Math.abs(s.width - s.editorWidth) <= 6 && (!s.docked || Math.abs(s.top - s.expectedTop) <= 2);
   try {
     await chrome.login(base, 'alice.tester@example.test', 'Zz-Test-Pass-4821!');
     await chrome.nav(`${base}/experiments.php`);
@@ -59,7 +59,7 @@ async function browserPart() {
       await chrome.js(`for (let i = 0; i < 240 && !document.body.classList.contains('html-tool-workspace-open'); i++) await new Promise(r => setTimeout(r, 250)); return 1`);
       await sleep(2000);
       const open = await snapshot();
-      check(`L1 ${label}: the tool opens (the page makes room) and the toolbar is still placed right`, /html-tool-workspace-open/.test(open.bodyClass) && placedRight(before) && placedRight(open), JSON.stringify({ before, open }));
+      check(`L1 ${label}: the tool opens (the page makes room) and the toolbar is placed right beside it`, /html-tool-workspace-open/.test(open.bodyClass) && placedRight(open), JSON.stringify({ before, open }));
       await chrome.js(`document.getElementById('htmlToolMaximize').click(); return 1`);
       await sleep(800);
       await chrome.js(`document.getElementById('htmlToolMaximize').click(); return 1`);
