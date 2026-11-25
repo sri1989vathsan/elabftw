@@ -258,7 +258,8 @@ async function browserPart() {
     const bobAdmin = await api(bob, 'PATCH', `html_tools/${driver.id}`, { name: 'renamed by bob' });
     check('N9 a disabled tool is not listed to other users and their star or hide of it is refused', !bobList.includes(example.id) && bobTry.status >= 400, JSON.stringify([bobList.includes(example.id), bobTry.status]));
     check('N10 only a sysadmin can rename or switch tools (a user\'s PATCH with other keys is refused)', bobAdmin.status >= 400 && (await prefs(driver.id)).name === 'Bridge check driver', String(bobAdmin.status));
-    await api(chrome, 'PATCH', `html_tools/${example.id}`, { enabled: 1, bookmarked: 0 });
+    await api(chrome, 'PATCH', `html_tools/${example.id}`, { enabled: 1 });
+    await api(chrome, 'PATCH', `html_tools/${example.id}`, { bookmarked: 0 });
 
     // readable in every theme: the text of the new panel parts against the background it really sits on, at least 4.5 : 1
     await api(chrome, 'PATCH', `html_tools/${driver.id}`, { hidden: 1 });
