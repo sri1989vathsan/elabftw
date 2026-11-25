@@ -17,9 +17,12 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Override;
 
+use function basename;
 use function fclose;
 use function fopen;
 use function pathinfo;
+use function preg_replace;
+use function sprintf;
 use function stream_copy_to_stream;
 use function strtolower;
 use function str_starts_with;
@@ -67,7 +70,10 @@ final class HtmlToolController extends AbstractController
         $assetPath = $this->Request->query->getString('tool_path');
         $Tools = new HtmlTools($this->requester, $toolId);
         $tool = $Tools->readOne();
-        if ((int) $tool['enabled'] !== 1) {
+        // A tool that is switched off does not exist for a user. A sysadmin can still download its files (to read them before enabling it):
+        // they are sent as an attachment of an opaque type, so the browser never runs them.
+        $download = (int) $tool['enabled'] !== 1;
+        if ($download && !$this->requester->isSysadmin()) {
             throw new ResourceNotFoundException();
         }
         $storagePath = $Tools->getAssetStoragePath($assetPath);
@@ -91,9 +97,11 @@ final class HtmlToolController extends AbstractController
             }
         });
         $extension = strtolower(pathinfo($assetPath, PATHINFO_EXTENSION));
-        $Response->headers->set('Content-Type', self::CONTENT_TYPES[$extension] ?? 'application/octet-stream');
-        $Response->headers->set('Content-Disposition', 'inline');
-        $Response->headers->set('Cache-Control', 'private, max-age=3600, no-transform');
+        $Response->headers->set('Content-Type', $download ? 'application/octet-stream' : (self::CONTENT_TYPES[$extension] ?? 'application/octet-stream'));
+        $Response->headers->set('Content-Disposition', $download
+            ? sprintf('attachment; filename="%s"', preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $tool['name']) . '-' . basename($assetPath))
+            : 'inline');
+        $Response->headers->set('Cache-Control', $download ? 'no-store' : 'private, max-age=3600, no-transform');
         $Response->headers->set('X-Content-Type-Options', 'nosniff');
         return $Response;
     }

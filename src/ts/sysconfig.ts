@@ -169,6 +169,15 @@ function createHtmlToolAdminRow(tool: AdminHtmlTool): HTMLTableRowElement {
   open.title = 'Open tool';
   open.innerHTML = '<i class="fas fa-up-right-from-square fa-fw"></i>';
 
+  // the HTML of a tool can be downloaded and read before the tool is enabled (a tool that is off is only ever sent as a file, never run)
+  const download = document.createElement('a');
+  download.className = 'btn btn-outline-secondary html-tool-download';
+  download.href = tool.launch_url;
+  download.download = '';
+  download.title = tool.enabled === 1 ? 'Download the HTML' : 'Download the HTML to read it before enabling the tool';
+  download.setAttribute('aria-label', `Download ${tool.name}`);
+  download.innerHTML = '<i class="fas fa-download fa-fw"></i>';
+
   const edit = document.createElement('button');
   edit.type = 'button';
   edit.className = 'btn btn-outline-secondary';
@@ -225,7 +234,9 @@ function createHtmlToolAdminRow(tool: AdminHtmlTool): HTMLTableRowElement {
     window.dispatchEvent(new CustomEvent('html-tools-changed'));
     await loadHtmlToolsAdmin();
   });
-  actionGroup.append(open, edit, replace, remove);
+  // a tool that is off is not opened (it would only download): the download button is the way to read it
+  if (tool.enabled === 1) actionGroup.append(open);
+  actionGroup.append(download, edit, replace, remove);
   actionsCell.append(actionGroup);
   row.append(enabledCell, nameCell, versionCell, updatedCell, actionsCell);
   return row;
