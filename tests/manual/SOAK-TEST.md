@@ -251,6 +251,7 @@ From the history of the script (newest first, grouped).
 | `firefox-run.js`, `firefox-all.js` | faults, regression and acceptance in one paste for Firefox (A7 and A8 need real mouse clicks and are left out) |
 | `jitter-film.js` | films every spreadsheet frame by frame when rows are added to the first one; "off0", "off1" are how far each grid sits from its real table |
 | `trace-scroll-jumps.js` | finds what makes the page jump (`window.__scrollTrace.report()`) |
+| `view-click-to-mount-check.js` | view pages (not a soak scenario: the soak runs in edit mode): scrolling through an entry with 10 sheets builds no grid, swaps nothing and keeps the page height; a real click on a cell builds only that sheet's grid with that cell selected, the text below does not move, the grid is hidden until fitted, copy gives the cell's text, the printed page still has all sheets' text |
 | `extract-spreadsheets.js` | collects what is needed to look into a spreadsheet that misbehaves; `REDACT = true` replaces every letter and digit with "x" |
 | `repeat-test.py`, `steps-test.py` | repeat a test; the steps (assigner/assignee) test |
 
