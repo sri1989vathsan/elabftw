@@ -50,6 +50,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'row-resize-selected');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'fill-handle-values');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'cell-editor-idle');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'goals-conclusion-view');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -3968,6 +3969,67 @@ async function spreadsheetSoak(options = {}) {
       if (box) { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await frames(2); await sleep(300); }
       note('cell-editor-idle');
       await verify('cell-editor-idle: final', true);
+    },
+    // Goals and Conclusion are shown in full (the same checks as goals-conclusion-view-check.js, which drives a real window; here every
+    // page is loaded in an iframe of the width to test): an experiment with 4-paragraph Goals and Conclusion (under 1000 characters each).
+    // View mode at 1400 and 400 px: each .entity-summary-tiles .fx-field-text has scrollHeight <= clientHeight, max-height none and no
+    // .fx-field-more. The edit page's three boxes grow with their text. In the list-card and preview layouts Show more shows the text in
+    // full and Show less folds it. The display_mode setting is restored and the experiment deleted.
+    async 'goals-conclusion-view'() {
+      const para = (n, word) => `${n}. ${word} paragraph with a longer sentence that wraps over several lines in a narrow window, so that it needs room.`;
+      const text = word => [1, 2, 3, 4].map(n => para(n, word)).join('\n\n');
+      const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+      const created = await fetch('/api/v2/experiments', { method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify({ title: 'GC soak long', experiment_goal: text('Goal'), experiment_conclusion: text('Conclusion') + '\n- a bulleted line\n- another bulleted line' }) });
+      const id = parseInt((created.headers.get('location') || '').split('/').pop(), 10);
+      if (!id) { fail('goals-conclusion-view: could not create the experiment'); return; }
+      const problem = text => dataLoss.push({ context, table: 'goals and conclusion', problem: `goals-conclusion-view: ${text}` });
+      const inFrame = async (url, width, work) => {
+        const frame = document.createElement('iframe');
+        frame.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:900px;border:0;opacity:0.01;pointer-events:none;z-index:-1`;
+        document.body.appendChild(frame);
+        try {
+          await new Promise(resolve => { frame.addEventListener('load', resolve, { once: true }); frame.src = url; });
+          await sleep(3000);
+          return await work(frame.contentDocument, frame.contentWindow);
+        } finally { frame.remove(); }
+      };
+      const origMode = (await (await fetch('/api/v2/users/me', { credentials: 'same-origin' })).json()).display_mode;
+      const setMode = mode => fetch('/api/v2/users/me', { method: 'PATCH', credentials: 'same-origin', headers, body: JSON.stringify({ display_mode: mode }) });
+      try {
+        for (const width of [1400, 400]) {
+          await inFrame(`/experiments.php?mode=view&id=${id}`, width, doc => {
+            const fields = [...doc.querySelectorAll('.entity-summary-tiles .fx-field-text')];
+            const bad = fields.filter(e => e.scrollHeight > e.clientHeight + 1 || doc.defaultView.getComputedStyle(e).maxHeight !== 'none' || e.closest('.fx-field').querySelector('.fx-field-more'));
+            if (fields.length !== 2 || bad.length) problem(`view at ${width} px: ${fields.length} text blocks, ${bad.length} clipped, limited or with Show more`);
+          });
+          await inFrame(`/experiments.php?mode=edit&id=${id}`, width, doc => {
+            const boxes = [...doc.querySelectorAll('.entity-summary-edit textarea')];
+            if (boxes.length !== 3 || boxes.some(t => t.scrollHeight > t.clientHeight + 2)) problem(`edit page at ${width} px: the boxes do not grow with their text (${boxes.map(t => `${t.scrollHeight}/${t.clientHeight}`).join(' ')})`);
+          });
+        }
+        for (const layout of ['it', 'pv']) {
+          await setMode(layout);
+          await inFrame(`/experiments.php?mode=show&q=${encodeURIComponent('GC soak long')}`, 1400, async (doc, win) => {
+            if (layout === 'pv') { [...doc.querySelectorAll('.entity-row-title')].find(e => e.textContent.includes('GC soak long'))?.click(); await sleep(1200); }
+            const where = layout === 'it' ? 'list card' : 'preview pane';
+            const area = () => (layout === 'it' ? [...doc.querySelectorAll('.entity')].find(e => e.textContent.includes('GC soak long') && e.querySelector('.fx-field')) : doc.querySelector('aside .fx-field')?.closest('aside'));
+            const state = () => { const e = area(); return e ? [...e.querySelectorAll('.fx-field')].map(f => { const t = f.querySelector('.fx-field-text'); const b = f.querySelector('.fx-field-more'); return { clipped: t.scrollHeight > t.clientHeight + 1, label: b ? b.textContent.trim() : '' }; }) : null; };
+            let st = state();
+            if (!st || st.filter(f => f.clipped && f.label).length < 2) { problem(`${where}: long Goals and Conclusion are not clamped with Show more (${JSON.stringify(st)})`); return; }
+            area().querySelector('.fx-field-more').click(); await sleep(500);
+            st = state();
+            if (st[0].clipped || !/less/i.test(st[0].label)) problem(`${where}: Show more did not show the text in full (${JSON.stringify(st)})`);
+            area().querySelector('.fx-field-more').click(); await sleep(500);
+            st = state();
+            if (!st[0].clipped || !/more/i.test(st[0].label)) problem(`${where}: Show less did not fold the text (${JSON.stringify(st)})`);
+            void win;
+          });
+        }
+        note('goals-conclusion-view');
+      } finally {
+        try { if (origMode) await setMode(origMode); } catch (e) { /* the test setting */ }
+        try { await fetch(`/api/v2/experiments/${id}`, { method: 'DELETE', credentials: 'same-origin', headers }); } catch (e) { /* the test database is disposable */ }
+      }
     },
     // Dragging over cells: the selection follows, the fill handle lets go of the pointer meanwhile and comes back.
     async 'drag-select'() {
