@@ -2466,10 +2466,10 @@ async function spreadsheetSoak(options = {}) {
         return (r, c) => stored.rows[r + 1]?.cells[c + 1];
       };
 
-      // 1. a 5 x 7 sheet: not a plate shape, no button; resized live to 3 x 4 (12-well) and 4 x 6 (24-well)
+      // 1. a 5 x 7 sheet whose data spans 4 x 5: not a plate shape, no button (data cut off by the resize below is the resize's doing); resized live to 3 x 4 (12-well) and 4 x 6 (24-well)
       const uid = await createTable('convert to plate', { rows: 5, cols: 7 });
       if (!uid) return;
-      await typeInto(uid, 0, 0, 'a1'); await typeInto(uid, 1, 2, 'mid');
+      await typeInto(uid, 0, 0, 'a1'); await typeInto(uid, 1, 2, 'mid'); await typeInto(uid, 3, 4, 'far');
       let { dialog, button, panel, ws, update, cancel } = await popupOf(uid);
       if (!button || !panel) { fail('the popup has no Convert to well plate button'); cancel()?.click(); await waitPopupGone(); return; }
       await sleep(900);
