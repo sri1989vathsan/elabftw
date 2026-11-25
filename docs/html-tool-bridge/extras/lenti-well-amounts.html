@@ -1,0 +1,56 @@
+<script>
+// Lentivirus tool: the plasmid amount of every production well (6-well plate), prefilled with the tool's own defaults per well (VESSELS.well: psPAX2, VSV-G,
+// lentivector, in ng), editable for each well, with a reset to the default. The amounts go into the plate table and the protocol sent to eLabFTW.
+(function(){
+  var KEYS=[['pax2','psPAX2'],['vsvg','VSV-G'],['lenti','Lentivector']];
+  var amounts={};   // only what the user changed: { A1: { pax2: 500 } }
+  try{ var saved=localStorage.getItem('lenti-well-amounts'); if(saved) amounts=JSON.parse(saved)||{}; }catch(e){}
+  function persist(){ try{ localStorage.setItem('lenti-well-amounts',JSON.stringify(amounts)); }catch(e){} }
+  function def(key){ return (VESSELS&&VESSELS.well&&VESSELS.well[key])||0; }
+  function amount(well,key){ var a=amounts[well]; return (a&&a[key]!==undefined)?a[key]:def(key); }
+  // what a well gets: { pax2, vsvg, lenti, edited }
+  window.lentiWellAmounts=function(well){ var o={edited:!!(amounts[well]&&Object.keys(amounts[well]).length)}; KEYS.forEach(function(k){ o[k[0]]=amount(well,k[0]); }); return o; };
+  var box=null, signature='';
+  function assigned(){ return getProdWellIds().filter(function(w){ return prodLayout.wellState[w]; }); }
+  function render(force){
+    var sec=document.getElementById('prod-layout-section'); if(!sec) return;
+    var wells=assigned();
+    var sig=wells.map(function(w){ return w+':'+prodLayout.wellState[w]; }).join(',');
+    if(!force&&sig===signature&&box&&box.parentNode) return;
+    signature=sig;
+    if(!box){ box=document.createElement('div'); box.id='well-amounts'; box.style.cssText='margin-top:18px;border-top:1px solid var(--border);padding-top:14px'; }
+    if(box.parentNode!==sec) sec.appendChild(box);
+    if(!wells.length){ box.style.display='none'; return; }
+    box.style.display='';
+    var h='<div class="plate-planner-subtitle" style="margin-bottom:6px">③ Plasmid amount per well (ng)</div>'
+      +'<div style="font-size:12px;color:var(--fg3);margin-bottom:8px">Defaults of the tool for a 6-well: '+KEYS.map(function(k){ return k[1]+' '+def(k[0]); }).join(', ')+'. Change a value for one well; ↺ puts the default back. These amounts are what is sent to eLabFTW.</div>'
+      +'<table class="well-amounts-table" style="border-collapse:collapse;font-size:13px"><caption style="text-align:left;font-weight:600;padding:2px 0">Plasmid amount per well (ng)</caption><thead><tr><th style="text-align:left;padding:3px 8px">Well</th><th style="text-align:left;padding:3px 8px">Construct</th>'
+      +KEYS.map(function(k){ return '<th style="text-align:left;padding:3px 8px">'+k[1]+' (ng)</th>'; }).join('')+'<th></th></tr></thead><tbody>';
+    wells.forEach(function(w){
+      var c=prodLayout.constructs.filter(function(x){ return x.id===prodLayout.wellState[w]; })[0];
+      var edited=amounts[w]&&Object.keys(amounts[w]).length;
+      h+='<tr data-well="'+w+'"><td style="padding:3px 8px">'+w+'</td><td style="padding:3px 8px">'+(c?String(c.name).replace(/[<>&]/g,''):'')+'</td>'
+        +KEYS.map(function(k){ return '<td style="padding:3px 8px"><input type="number" min="0" step="1" data-key="'+k[0]+'" value="'+amount(w,k[0])+'" style="width:84px;padding:3px 6px'+(amounts[w]&&amounts[w][k[0]]!==undefined?';border-color:var(--accent)':'')+'"></td>'; }).join('')
+        +'<td style="padding:3px 8px"><button type="button" class="well-amount-reset" title="Back to the default amounts"'+(edited?'':' disabled')+'>↺</button></td></tr>';
+    });
+    h+='</tbody></table><div style="margin-top:8px"><button type="button" id="well-amounts-reset-all" style="padding:4px 10px">↺ Reset all wells to default</button></div>';
+    box.innerHTML=h;
+  }
+  document.addEventListener('input',function(e){
+    var input=e.target; if(!input||!input.closest||!input.matches('#well-amounts input[data-key]')) return;
+    var well=input.closest('tr').getAttribute('data-well'), key=input.getAttribute('data-key'), v=parseFloat(input.value);
+    if(isNaN(v)||v<0) return;
+    if(v===def(key)){ if(amounts[well]){ delete amounts[well][key]; if(!Object.keys(amounts[well]).length) delete amounts[well]; } }
+    else { amounts[well]=amounts[well]||{}; amounts[well][key]=v; }
+    persist();
+    var tr=input.closest('tr'); input.style.borderColor=(amounts[well]&&amounts[well][key]!==undefined)?'var(--accent)':'';
+    var rb=tr.querySelector('.well-amount-reset'); if(rb) rb.disabled=!(amounts[well]&&Object.keys(amounts[well]).length);
+  });
+  document.addEventListener('click',function(e){
+    var t=e.target; if(!t||!t.closest) return;
+    var one=t.closest('.well-amount-reset'); if(one){ delete amounts[one.closest('tr').getAttribute('data-well')]; persist(); render(true); return; }
+    if(t.closest('#well-amounts-reset-all')){ amounts={}; persist(); render(true); }
+  });
+  setInterval(function(){ try{ render(false); }catch(e){} },1000);
+})();
+</script>
