@@ -16,7 +16,7 @@ async function startChrome(W = 1400, H = 900) {
   const port = 9300 + Math.floor(Math.random() * 500);
   const proc = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, '--ignore-certificate-errors', `--window-size=${W},${H}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
   let targets;
-  for (let i = 0; i < 50 && !targets; i++) { await sleep(200); try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { /* not up yet */ } }
+  for (let i = 0; i < 300 && !(targets && targets.some(t => t.type === 'page')); i++) { await sleep(200); try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { /* not up yet */ } }
   const ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
   await new Promise(r => ws.addEventListener('open', r));
   // a Chrome that dies (memory pressure on a busy machine) must not end the check silently with a good exit code
