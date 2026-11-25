@@ -74,9 +74,16 @@ final class HtmlTools extends AbstractRest
 
     private Filesystem $filesystem;
 
+    /** The feature is on: built in (FeatureFlags::HTML_TOOLS) and switched on by a sysadmin (config custom_html_tools_enabled, off by default). */
+    public static function isOn(): bool
+    {
+        return FeatureFlags::HTML_TOOLS && (string) (Config::getConfig()->configArr['custom_html_tools_enabled'] ?? '0') === '1';
+    }
+
     public function __construct(private Users $requester, ?int $id = null)
     {
-        if (!FeatureFlags::HTML_TOOLS) {
+        // the code flag says the feature exists in this build; the sysadmin's switch (Administration, HTML tools) says it is on
+        if (!self::isOn()) {
             throw new ResourceNotFoundException();
         }
         parent::__construct();

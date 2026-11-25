@@ -505,7 +505,7 @@
       <i class='fas fa-bars-staggered'></i>
     </button>
     {# HTML tools: only on the edit page of an entry #}
-  {% if constant('Elabftw\\Elabftw\\FeatureFlags::HTML_TOOLS') and App.Request.query.get('mode') == 'edit' and App.Request.query.getInt('id') > 0 %}
+  {% if constant('Elabftw\\Elabftw\\FeatureFlags::HTML_TOOLS') and App.Config.configArr.custom_html_tools_enabled|default('0') == '1' and App.Request.query.get('mode') == 'edit' and App.Request.query.getInt('id') > 0 %}
       <button type='button' class='sidepanel-btn sidepanel-closed' id='htmlToolsPanelOpener' data-action='toggle-sidepanel' data-target='html-tools' aria-expanded='false' aria-controls='htmlToolsPanel' title='{{ 'Toggle HTML tools'|trans }}' aria-label='{{ 'Toggle HTML tools'|trans }}'>
         <i class='fas fa-toolbox'></i>
       </button>

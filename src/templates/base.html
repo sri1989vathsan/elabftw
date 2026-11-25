@@ -97,7 +97,7 @@
   {% include 'favorite-filters-panel.html' %}
   {% include 'toc-panel.html' %}
   {# HTML tools: only on the edit page of an entry #}
-  {% if constant('Elabftw\\Elabftw\\FeatureFlags::HTML_TOOLS') and App.Request.query.get('mode') == 'edit' and App.Request.query.getInt('id') > 0 %}
+  {% if constant('Elabftw\\Elabftw\\FeatureFlags::HTML_TOOLS') and App.Config.configArr.custom_html_tools_enabled|default('0') == '1' and App.Request.query.get('mode') == 'edit' and App.Request.query.getInt('id') > 0 %}
     {% include 'html-tools-panel.html' %}
   {% endif %}
 {% endif %}

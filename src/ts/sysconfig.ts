@@ -461,6 +461,10 @@ if (window.location.pathname === '/sysconfig.php') {
     void loadHtmlToolsAdmin();
   });
   void loadHtmlToolsAdmin();
+  // the switch of the whole feature: the tools list below it and the rest of the app (icon, panel, button) follow after a reload
+  document.getElementById('custom_html_tools_enabled')?.addEventListener('change', () => {
+    window.setTimeout(() => window.location.reload(), 1200);
+  });
 
   on('reset-branding', async (el: HTMLElement) => {
     const brandingId = el.dataset.target;

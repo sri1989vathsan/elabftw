@@ -159,6 +159,7 @@ final class CustomMigrationRunner
         '158_notification_category_range.sql',
         '159_html_tool_user_prefs.sql',
         '160_html_tool_bundled.sql',
+        '161_html_tools_setting.sql',
     );
 
     private Db $Db;

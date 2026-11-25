@@ -1357,6 +1357,10 @@
 <div data-tabcontent='15' hidden style='padding-top:0.75rem'>
   <h2 class='sr-only'>{{ 'HTML tools'|trans }}</h2>
   <div class='pl-3 mb-5'>
+    {% include 'binary-setting.html' with {'label': 'Turn on HTML tools'|trans, 'slug': 'custom_html_tools_enabled', 'help': 'HTML tools are small interactive pages (calculators, protocol builders) that open beside the text of an entry while it is edited and offer their results to the user. They run in a sandbox without network and without access to the session. Off: nothing of them shows or is served to anybody; the list below is kept. The tools that ship with eLabFTW are installed switched off and are enabled one by one.'|trans} %}
+  </div>
+  {% if App.Config.configArr.custom_html_tools_enabled|default('0') == '1' %}
+  <div class='pl-3 mb-5'>
     <p>
       {{ 'Install a trusted interactive tool for every authenticated user. Upload a single HTML file or a ZIP package containing index.html.'|trans }}
     </p>
@@ -1427,6 +1431,7 @@
       </table>
     </div>
   </div>
+  {% endif %}
 </div>
 {% endif %}
 
