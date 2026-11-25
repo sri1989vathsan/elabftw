@@ -36,7 +36,9 @@ async function startChrome(W = 1400, H = 900) {
       await c.nav(`${base}/login.php`);
       await c.js(`document.getElementById('email').value = ${JSON.stringify(email)}; document.getElementById('password').value = ${JSON.stringify(password)};
         const b = [...document.querySelectorAll('button[type=submit]')].find(x => /login/i.test(x.textContent)); setTimeout(() => b.click(), 50); return 0`);
-      await sleep(3500);
+      // wait for the page after the login (a busy machine needs more than a fixed pause)
+      await sleep(2500);
+      for (let i = 0; i < 60 && /login\.php/.test(await c.js('return location.href').catch(() => 'login.php')); i++) await sleep(500);
     },
     async close() { try { ws.close(); } catch { /* */ } proc.kill(); await sleep(1000); fs.rmSync(dir, { recursive: true, force: true }); },
   };
