@@ -90,9 +90,24 @@ final class HtmlTools extends AbstractRest
         return 'api/v2/html_tools/';
     }
 
+    /** Tools that ship with the fork (src/html-tools-bundled/): installed disabled, once, by seedBundled(). */
+    private const array BUNDLED = array(
+        'qpcr' => array(
+            'file' => 'qpcr.html',
+            'name' => 'qPCR Protocol Builder (bundled)',
+            'description' => 'Assign samples and primer pairs to a 96-well plate, get master-mix volumes per gene, and send the plate, master mix or protocol to the main text.',
+        ),
+        'entry-reader' => array(
+            'file' => 'entry-example.html',
+            'name' => 'Entry reader (bundled example)',
+            'description' => 'Example of the two-way bridge: reads the entry it is opened from and saves a result back as a file and into a Reader result field.',
+        ),
+    );
+
     #[Override]
     public function readAll(?QueryParamsInterface $queryParams = null): array
     {
+        $this->seedBundled();
         $where = $this->requester->isSysadmin() ? '' : 'WHERE h.enabled = 1';
         $sql = sprintf(
             'SELECT h.id, h.name, h.description, h.version, h.entrypoint, h.enabled,
@@ -247,6 +262,63 @@ final class HtmlTools extends AbstractRest
         }
         $this->Db->execute($req);
         return $this->readOne();
+    }
+
+    /**
+     * The bundled tools are put in the registry once, switched OFF: a sysadmin reads the HTML (Download in the admin list) and enables them.
+     * Only a sysadmin triggers it, a tool the sysadmin deleted is not brought back, and a failure here never breaks the list.
+     */
+    private function seedBundled(): void
+    {
+        if (!$this->requester->isSysadmin()) {
+            return;
+        }
+        foreach (self::BUNDLED as $key => $definition) {
+            try {
+                $claim = $this->Db->prepare('INSERT IGNORE INTO custom_html_tool_bundled (bundle_key) VALUES (:key)');
+                $claim->bindValue(':key', $key);
+                $this->Db->execute($claim);
+                if ($claim->rowCount() === 0) {
+                    continue;
+                }
+                $path = dirname(__DIR__) . '/html-tools-bundled/' . $definition['file'];
+                try {
+                    $file = new UploadedFile($path, $definition['file'], 'text/html', null, true);
+                    $package = $this->inspectPackage($file);
+                    $req = $this->Db->prepare(
+                        'INSERT INTO html_tools (name, description, version, entrypoint, enabled, uploaded_by)
+                        VALUES (:name, :description, :version, :entrypoint, 0, :uploadedBy)',
+                    );
+                    $req->bindValue(':name', $definition['name']);
+                    $req->bindValue(':description', $definition['description']);
+                    $req->bindValue(':version', '');
+                    $req->bindValue(':entrypoint', $package['entrypoint']);
+                    $req->bindValue(':uploadedBy', $this->requester->getUserid(), PDO::PARAM_INT);
+                    $this->Db->execute($req);
+                    $toolId = (int) $this->Db->lastInsertId();
+                    try {
+                        $this->installPackage($file, $package, $toolId);
+                    } catch (Throwable $e) {
+                        $this->filesystem->deleteDirectory($this->getToolDirectory($toolId));
+                        $delete = $this->Db->prepare('DELETE FROM html_tools WHERE id = :id');
+                        $delete->bindValue(':id', $toolId, PDO::PARAM_INT);
+                        $this->Db->execute($delete);
+                        throw $e;
+                    }
+                    $mark = $this->Db->prepare('UPDATE custom_html_tool_bundled SET tool_id = :id WHERE bundle_key = :key');
+                    $mark->bindValue(':id', $toolId, PDO::PARAM_INT);
+                    $mark->bindValue(':key', $key);
+                    $this->Db->execute($mark);
+                } catch (Throwable $e) {
+                    // not installed: forget the claim so that the next opening of the list tries again
+                    $release = $this->Db->prepare('DELETE FROM custom_html_tool_bundled WHERE bundle_key = :key');
+                    $release->bindValue(':key', $key);
+                    $this->Db->execute($release);
+                }
+            } catch (Throwable) {
+                // the list is still shown
+            }
+        }
     }
 
     /** Writes this user's star and hide of the tool; both off removes the row. */
