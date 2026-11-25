@@ -8,7 +8,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { startChrome, sleep, setHtmlToolsSwitch } = require('./cdp-lib');
+const { startChrome, sleep, setHtmlToolsSwitch, cleanHtmlToolTestData } = require('./cdp-lib');
 
 const root = path.join(__dirname, '..', '..');
 const args = process.argv.slice(2);
@@ -23,6 +23,7 @@ const scenarios = ['html-tool-bridge-read', 'html-tool-insert-explicit', 'html-t
     await chrome.login(base, 'alice.tester@example.test', 'Zz-Test-Pass-4821!');
     await chrome.nav(`${base}/experiments.php`);
     await setHtmlToolsSwitch(chrome, true);
+    await cleanHtmlToolTestData(chrome);   // tools left by an interrupted run
     const up = await chrome.js(`const f = new FormData(); f.append('file', new File([${JSON.stringify(fs.readFileSync(path.join(__dirname, 'html-tool-bridge-driver.html'), 'utf8'))}], 'driver.html', { type: 'text/html' })); f.append('name', 'Bridge check driver');
       const r = await fetch('/api/v2/html_tools', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content, 'X-Requested-With': 'XMLHttpRequest' }, body: f }); return r.headers.get('Location')`);
     toolId = Number((up || '').split('/').pop());
