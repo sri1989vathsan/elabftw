@@ -3424,6 +3424,59 @@ export function syncGridFiller(
 
 const JSS_DEFAULT_ROW_HEIGHT = 34;
 
+// True only while the library commits a drag of a row border (see watchRowBorderDrags): the row-resize callbacks use it to tell
+// a dragged border from an autofit or a typed height, which never reach beyond their own row.
+let rowBorderDragCommit = false;
+
+/**
+ * jspreadsheet-ce applies a dragged column border to every selected column, but a dragged row border only to its own row. The same
+ * press on the bottom edge of a row header as the library's own (less than 6 px from the bottom) is noted here, and the release,
+ * which comes before the library's own handler runs, raises rowBorderDragCommit for that handler's callbacks.
+ */
+function watchRowBorderDrags(): void {
+  if (typeof document === 'undefined') return;
+  let pressed = false;
+  document.addEventListener('mousedown', event => {
+    const header = event.target instanceof Element ? event.target.closest<HTMLElement>('.jss_row[data-y]') : null;
+    pressed = !!header && header.getBoundingClientRect().bottom - event.clientY < 6;
+  }, true);
+  window.addEventListener('mouseup', () => {
+    if (!pressed) return;
+    pressed = false;
+    rowBorderDragCommit = true;
+    window.setTimeout(() => { rowBorderDragCommit = false; }, 0);
+  }, true);
+}
+watchRowBorderDrags();
+
+/**
+ * A row border was just dragged on `row` (the library has set that one row). When `row` is one of several selected rows, the other
+ * selected rows get the same height now and are returned with the heights they had; a border of a row outside the selection, a
+ * single selected row, autofit and typed heights change only their own row (null).
+ */
+function applyRowResizeToSelectedRows(
+  worksheet: JssInstance,
+  row: number,
+  height: number,
+): { rows: number[]; oldHeights: Map<number, number> } | null {
+  if (!rowBorderDragCommit || !Number.isFinite(height) || height <= 0) return null;
+  const selected: number[] = Array.from(worksheet?.getSelectedRows?.() ?? [], Number).filter(Number.isInteger);
+  if (selected.length < 2 || !selected.includes(row)) return null;
+  const oldHeights = new Map<number, number>();
+  const rows = [row];
+  selected.forEach(other => {
+    const element = worksheet.rows?.[other]?.element as HTMLElement | undefined;
+    if (other === row || !element) return;
+    oldHeights.set(other, Math.round(element.getBoundingClientRect().height));
+    element.style.height = `${height}px`;
+    element.setAttribute('height', String(height));
+    if (!worksheet.options.rows) worksheet.options.rows = [];
+    worksheet.options.rows[other] = { ...(worksheet.options.rows[other] ?? {}), height };
+    rows.push(other);
+  });
+  return rows.length > 1 ? { rows, oldHeights } : null;
+}
+
 function readRenderedRowHeights(container: HTMLElement, ignoreLibraryDefault = true): RowHeights | undefined {
   const rowHeights: RowHeights = {};
   let sawRows = false;
@@ -6913,8 +6966,10 @@ export function openSpreadsheetModal(
           height: number | number[],
         ): void => {
           const sizesBefore = popupSizes();
-          const changedRows = Array.isArray(row) ? row : [row];
-          const changedHeights = Array.isArray(height) ? height : [height];
+          // a dragged row border reaches every selected row, as a dragged column border does
+          const alsoSelected = Array.isArray(row) ? null : applyRowResizeToSelectedRows(changedWorksheet, row, Number(height));
+          const changedRows = alsoSelected ? alsoSelected.rows : (Array.isArray(row) ? row : [row]);
+          const changedHeights = alsoSelected ? alsoSelected.rows.map(() => height as number) : (Array.isArray(height) ? height : [height]);
           const rowHeights: RowHeights = { ...(working.rowHeights ?? {}) };
           changedRows.forEach((changedRow, index) => {
             const safeRow = Number(changedRow);
@@ -11401,13 +11456,22 @@ export function buildReadOnlySpreadsheetHost(
       // jspreadsheet calls onresizerow(instance, row, newHeight, oldHeight) --
       // resizedRow here is genuinely a row index, unlike onresizecolumn's own
       // second argument (a column index), so only this one may pass it through.
-      onresizerow: (worksheet: JssInstance, row: number, _newHeight?: unknown, oldHeight?: unknown): void => {
+      onresizerow: (worksheet: JssInstance, row: number, newHeight?: unknown, oldHeight?: unknown): void => {
+        // a dragged row border reaches every selected row, as a dragged column border does (one undo step for all of them)
+        const alsoSelected = applyRowResizeToSelectedRows(worksheet, row, Math.round(Number(newHeight)));
+        alsoSelected?.rows.forEach(other => {
+          if (other !== row) manuallyResizedRows.set(other, Math.round(Number(newHeight)));
+        });
         notifyStructuralChange(worksheet, row);
         const after = sizesNow();
         const before = { rowHeights: { ...after.rowHeights }, colWidths: after.colWidths };
-        const previous = Math.round(Number(oldHeight));
-        if (Number.isFinite(previous) && previous !== JSS_DEFAULT_ROW_HEIGHT) before.rowHeights[String(row)] = previous;
-        else delete before.rowHeights[String(row)];
+        const setBefore = (changedRow: number, previousHeight: unknown): void => {
+          const previous = Math.round(Number(previousHeight));
+          if (Number.isFinite(previous) && previous !== JSS_DEFAULT_ROW_HEIGHT) before.rowHeights[String(changedRow)] = previous;
+          else delete before.rowHeights[String(changedRow)];
+        };
+        setBefore(row, oldHeight);
+        alsoSelected?.oldHeights.forEach((previous, other) => setBefore(other, previous));
         pushInlineSizeHistory(before, after);
       },
       onresizecolumn: (worksheet: JssInstance, column: number, _newWidth?: unknown, oldWidth?: unknown): void => {
