@@ -48,6 +48,7 @@ const SAME_FEATURE = [
   ['guide-toc', 'side-panel-refresh'],
   ['guide-todo-notifications', 'notifications-feedback'],
   ['guide-html-tools', 'html-tools-two-way-bridge'],
+  ['guide-html-tools-admin', 'html-tools-sysadmin'],
   ['guide-spreadsheets', 'spreadsheet-insert-and-view', 'spreadsheet-editing', 'spreadsheet-previews', 'sheet-frame-fits'],
 ];
 

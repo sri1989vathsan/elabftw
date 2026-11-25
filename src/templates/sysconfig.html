@@ -1356,6 +1356,8 @@
 {% if constant('Elabftw\\Elabftw\\FeatureFlags::HTML_TOOLS') %}
 <div data-tabcontent='15' hidden style='padding-top:0.75rem'>
   <h2 class='sr-only'>{{ 'HTML tools'|trans }}</h2>
+  {% import 'guide-info.html' as guide %}
+  <div class='pl-3 mb-1'>{{ guide.info('guide-html-tools-admin', 'HTML tools') }}</div>
   <div class='pl-3 mb-5'>
     {% include 'binary-setting.html' with {'label': 'Turn on HTML tools'|trans, 'slug': 'custom_html_tools_enabled', 'help': 'HTML tools are small interactive pages (calculators, protocol builders) that open beside the text of an entry while it is edited and offer their results to the user. They run in a sandbox without network and without access to the session. Off: nothing of them shows or is served to anybody; the list below is kept. The tools that ship with eLabFTW are installed switched off and are enabled one by one.'|trans} %}
   </div>

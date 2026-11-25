@@ -1,18 +1,39 @@
 [
   {
+    "id": "html-tools-sysadmin",
+    "date": "2026-11-25",
+    "area": "Settings",
+    "featured": false,
+    "title": "HTML tools: a switch, and bundled tools you enable yourself",
+    "summary": "Sysadmins turn HTML tools on in Administration. qPCR, Lentivirus and Transfection are installed switched off.",
+    "details": [
+      "The switch in Administration, HTML tools is off by default; off hides the tools from everybody and refuses their addresses.",
+      "Download a tool's HTML with the arrow to read it first, then tick Enabled. Nobody else sees a tool that is off.",
+      "Lentivirus has editable plasmid amounts per well; Transfection takes any number of plasmids. Both go into what you insert."
+    ],
+    "image": "guide-html-tools-admin.jpg",
+    "imageAlt": "The HTML tools tab of the administration page with the three bundled tools, each with a Download button and an Enabled box, switched off"
+  },
+  {
     "id": "html-tools-two-way-bridge",
     "date": "2026-11-25",
     "area": "Experiments",
-    "featured": false,
-    "title": "HTML tools: read your entry, save results, tidy protocols",
-    "summary": "HTML tools open beside your text while you edit, read the entry, and offer results that you insert with one press.",
+    "featured": true,
+    "title": "HTML tools: results into your text with one press",
+    "summary": "HTML tools open beside your text while you edit. Their tables, plates and protocols go in when you press Insert at cursor.",
     "details": [
-      "Tools show only while you edit an entry. A tool can read its title, text, tables, fields and files, and save a result after a click.",
-      "A tool never writes by itself: its offer waits above it until you press Insert at cursor. Closing a tool no longer misplaces the toolbar.",
-      "qPCR, Lentivirus and Transfection ship switched off; a sysadmin downloads the HTML, reads it, then enables each. Protocols arrive as steps."
+      "Tools show only while you edit an entry. Send a table, plate or protocol from a tool, then press Insert at cursor above it.",
+      "Star the tools you use so they come first, or hide the ones you never need; Manage brings them back. Only you see your list.",
+      "A pasted protocol, or one a tool sends, becomes headings, numbered steps, tables and a plate. Tidy pasted protocol works on a selection."
     ],
     "image": "guide-html-tools.jpg",
-    "imageAlt": "An experiment in edit mode with the HTML tools panel open at the left, its tool cards with a star and an eye button each, and the Entry reader tool open beside the text"
+    "imageAlt": "An experiment in edit mode with the HTML tools panel open at the left, its tool cards with a star and an eye button each, and the Entry reader tool open beside the text",
+    "screenshots": [
+      {
+        "image": "html-tools-insert-bar.jpg",
+        "caption": "A tool's result waits above it until you press Insert at cursor"
+      }
+    ]
   },
   {
     "id": "convert-sheet-to-well-plate",
@@ -93,7 +114,7 @@
     "id": "boards-redesign",
     "date": "2026-11-23",
     "area": "Boards",
-    "featured": false,
+    "featured": true,
     "title": "A lighter Boards page",
     "summary": "Cards are compact, the toolbar is one row, and Boards remembers how you left each project.",
     "details": [
@@ -1824,26 +1845,77 @@
     "title": "HTML tools",
     "icon": "fa-toolbox",
     "order": 90,
-    "summary": "Calculators and builders that open beside your text while you edit, read the entry and put their results back.",
-    "purpose": "Use a lab calculator or protocol builder next to your notes, with its numbers going straight into the entry.",
+    "summary": "Calculators and builders that open beside your text while you edit and offer results you insert with one press.",
+    "purpose": "Use a lab calculator or protocol builder next to your notes and put its tables, plates and protocols into the entry.",
     "uses": [
-      "Open a qPCR builder from the editor, send its protocol and save its result file.",
-      "Run a tool over the tables of an entry and keep its verdict in an extra field."
+      "Open the qPCR builder, assign wells, press Protocol, then Insert at cursor.",
+      "Star the tools you use daily so they come first; hide the ones you never need."
     ],
     "details": [
-      "fa-toolbox::While you edit an entry, the toolbox in the sidebar and the HTML tools button list the tools. A tool opens beside your text.",
-      "fa-star::Star a tool to list it first under Bookmarked. The eye hides a tool from your lists; Manage brings it back. Only you see this.",
-      "fa-arrow-right-to-bracket::A tool's buttons offer a plate, table or protocol. It waits above the tool; press Insert at cursor to put it in. Never automatic.",
-      "fa-book-open::A tool can read the entry's title, text, tables, extra fields, tags and files, and save a result to extra fields or a file.",
-      "fa-user-gear::qPCR, Lentivirus and Transfection ship switched off. A sysadmin downloads the HTML in Administration to read it, then enables each.",
-      "fa-wand-magic-sparkles::Pasted protocol text? Paste it, or select it and choose Tidy pasted protocol. Unsure text is left alone."
+      "fa-toolbox::Only while you edit an entry: the sidebar toolbox or the editor's HTML tools button lists the tools. One opens beside your text.",
+      "fa-star::Star a tool to list it first under Bookmarked. The eye hides it from your lists; Manage brings it back. Only you see this.",
+      "fa-arrow-right-to-bracket::A tool's buttons offer a table, plate or protocol. It waits above the tool; press Insert at cursor. Never automatic.",
+      "fa-wand-magic-sparkles::Paste protocol text, or select it and choose Tidy pasted protocol: headings, steps, tables, a plate. Unsure text stays.",
+      "fa-flask::qPCR builds plates and master mixes. Lentivirus plans production; edit each well's plasmid ng, the arrow resets.",
+      "fa-dna::Transfection calculates batches; add plasmids per condition with the plus button, each with its own amount. All go in the plate."
     ],
-    "news": "New: bundled tools off until a sysadmin enables them, results inserted only when you press Insert at cursor, and tools only while editing.",
+    "news": "New: tools only while editing, bookmarks and hides, results inserted with one press, tidy protocols.",
     "featured": false,
     "guide": true,
-    "screenshots": [],
+    "screenshots": [
+      {
+        "image": "html-tools-bookmarks.jpg",
+        "caption": "A bookmarked tool is listed first; Manage shows the tools you hid, with an eye to bring them back"
+      },
+      {
+        "image": "html-tools-insert-bar.jpg",
+        "caption": "A tool's result waits above it: press Insert at cursor, or Dismiss"
+      },
+      {
+        "image": "html-tools-inserted.jpg",
+        "caption": "The inserted plate in the text, one colour per condition"
+      },
+      {
+        "image": "html-tools-protocol.jpg",
+        "caption": "A pasted protocol tidied into headings, numbered steps, tables and a plate"
+      }
+    ],
     "image": "guide-html-tools.jpg",
-    "imageAlt": "An experiment in edit mode with the HTML tools panel open at the left, its tool cards with a star and an eye button each, and the Entry reader tool open beside the text",
+    "imageAlt": "An experiment in edit mode with the HTML tools panel open at the left and the Entry reader tool open beside the text with the result of reading the entry",
+    "shot": ""
+  },
+  {
+    "id": "guide-html-tools-admin",
+    "date": "2026-11-26",
+    "area": "Settings",
+    "title": "HTML tools for sysadmins",
+    "icon": "fa-toolbox",
+    "order": 91,
+    "summary": "Turn HTML tools on, enable the bundled tools one by one after reading them, and add your own.",
+    "purpose": "Offer lab calculators and builders safely: nothing runs until you have read it and switched it on.",
+    "uses": [
+      "Download the qPCR tool's HTML, read it, then tick Enabled.",
+      "Upload your own .html or .zip as a new tool."
+    ],
+    "details": [
+      "fa-power-off::Administration, HTML tools: the switch turns the whole feature on or off. Off is the default and hides every trace.",
+      "fa-ban::qPCR, Lentivirus and Transfection come installed but switched off. Nobody else sees a tool that is off; its address answers 404.",
+      "fa-download::The arrow downloads a tool's HTML, even while it is off, so you can read it first. Tick Enabled when you trust it.",
+      "fa-upload::Add your own tool: upload one .html file or a .zip with index.html. Replace or remove it with the buttons in its row.",
+      "fa-shield-halved::A tool runs in a sandbox: no network, no cookies, no access to the page. It can only ask for the entry it was opened from.",
+      "fa-user-lock::Tools read and save only what the signed-in user may. Locked entries and entries that user cannot edit refuse a save."
+    ],
+    "news": "New: a switch for HTML tools, bundled tools off until enabled, and a download to read a tool first.",
+    "featured": false,
+    "guide": true,
+    "image": "guide-html-tools-admin.jpg",
+    "imageAlt": "The HTML tools tab of the administration page with the three bundled tools, each with a Download button and an Enabled box, switched off",
+    "screenshots": [
+      {
+        "image": "html-tools-admin-switch.jpg",
+        "caption": "The switch for the whole feature, at the top of the HTML tools tab"
+      }
+    ],
     "shot": ""
   }
 ]
