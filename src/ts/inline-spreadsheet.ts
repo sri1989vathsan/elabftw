@@ -1315,12 +1315,22 @@ export function detectWellPlate(source: SpreadsheetData): PlateMatch | null {
  * label row and column are dropped and everything moves up and left by one. Values and cell formatting stay; column widths
  * and row heights are reset to the plate's.
  */
-export function convertSpreadsheetToWellPlate(source: SpreadsheetData, match: PlateMatch): SpreadsheetData {
+export function convertSpreadsheetToWellPlate(source: SpreadsheetData, match: PlateMatch, computed?: AOA): SpreadsheetData {
   const plate = createWellPlateSpreadsheetData(match.wells);
   const { offset } = match;
   const data = Array.from({ length: plate.rows }, (_, row) => Array.from({ length: plate.cols }, (__, col) => {
     const value = source.data[row + offset]?.[col + offset];
-    return value === null || value === undefined ? '' : value;
+    if (value === null || value === undefined) return '';
+    // the cells move up and left by the dropped labels: the references of a formula move with them
+    return offset > 0 && typeof value === 'string' && value.startsWith('=') ? shiftFormulaReferences(value, -offset, -offset, true) : value;
+  }));
+  // The plate's table (its Table tab, and the table under the plate on view pages) has a row per well: every filled cell is its well's
+  // "Sample" (the result of a formula, not the formula), so the values show there as well as in the wells.
+  const tableRows: Record<string, string[]> = {};
+  data.forEach((cells, row) => cells.forEach((value, col) => {
+    const shown = computed?.[row + offset]?.[col + offset];
+    const text = String(isBlank(shown) ? value : shown).trim();
+    if (text !== '') tableRows[`${String.fromCharCode(65 + row)}${col + 1}`] = [text];
   }));
   const cellStyles: CellStyles = {};
   Object.entries(source.cellStyles ?? {}).forEach(([name, style]) => {
@@ -1334,6 +1344,7 @@ export function convertSpreadsheetToWellPlate(source: SpreadsheetData, match: Pl
     ...plate,
     data,
     caption: source.caption && source.caption !== '' ? source.caption : plate.caption,
+    plateTable: { columns: ['Sample'], rows: tableRows },
     cellStyles: Object.keys(cellStyles).length > 0 ? cellStyles : undefined,
     appearance: source.appearance,
     tableStyle: source.tableStyle,
@@ -2640,14 +2651,14 @@ function coordinatesFromCellName(cellName: string): { col: number; row: number }
 // unanchored half). Used to correct jspreadsheet-ce's own fill-handle
 // drag-copy, which shifts every reference uniformly regardless of $ --
 // see fillDragSource's own comment in openSpreadsheetModal.
-function shiftFormulaReferences(formula: string, deltaCol: number, deltaRow: number): string {
+function shiftFormulaReferences(formula: string, deltaCol: number, deltaRow: number, shiftAnchored = false): string {
   return formula.replace(
     /(\$?)([A-Za-z]+)(\$?)([1-9]\d*)/g,
     (match: string, colAnchor: string, colLetters: string, rowAnchor: string, rowDigits: string) => {
       const coordinates = coordinatesFromCellName(`${colLetters.toUpperCase()}${rowDigits}`);
       if (!coordinates) return match;
-      const nextCol = colAnchor ? coordinates.col : coordinates.col + deltaCol;
-      const nextRow = rowAnchor ? coordinates.row : coordinates.row + deltaRow;
+      const nextCol = colAnchor && !shiftAnchored ? coordinates.col : coordinates.col + deltaCol;
+      const nextRow = rowAnchor && !shiftAnchored ? coordinates.row : coordinates.row + deltaRow;
       if (nextCol < 0 || nextRow < 0) return match;
       return `${colAnchor}${colLabel(nextCol)}${rowAnchor}${nextRow + 1}`;
     },
@@ -6448,7 +6459,7 @@ export function openSpreadsheetModal(
       if (!match) return;
       const source: SpreadsheetData = { ...working, data: readRawData(), cellStyles: readCellStyles() };
       beforePlateConversion = source;
-      const converted = convertSpreadsheetToWellPlate(source, match);
+      const converted = convertSpreadsheetToWellPlate(source, match, sheetContainer ? resizeData(getComputedDataFromDOM(sheetContainer), working.rows, working.cols) : undefined);
       ui.captionInput.value = converted.caption ?? '';
       mountSpreadsheet(converted);
       ui.presetSelect.value = `plate-${converted.plateSize}`;
