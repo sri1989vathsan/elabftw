@@ -85,11 +85,13 @@ async function setHtmlToolsSwitch(c, on) {
   return c.js(`const r = await fetch('/api/v2/config', { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify({ custom_html_tools_enabled: ${on ? "'1'" : "'0'"} }) }); return r.status`);
 }
 
-/** Removes the tools that an earlier, interrupted run of a check left behind (names with "check" or "driver"), so that a run starts from a known registry. */
+/** Removes the tools that an earlier, interrupted run of a check left behind (names with "check" or "driver") and switches the bundled tools off, so that a run starts from a known registry. */
 async function cleanHtmlToolTestData(c) {
   return c.js(`const h = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content };
     const list = await (await fetch('/api/v2/html_tools', { credentials: 'same-origin' })).json(); let n = 0;
     for (const t of Array.isArray(list) ? list : []) if (/(check|driver)/i.test(t.name) && !/bundled/i.test(t.name)) { await fetch('/api/v2/html_tools/' + t.id, { method: 'DELETE', credentials: 'same-origin', headers: h }); n++; }
+    // the bundled tools start every run switched off (an interrupted run may have left one on)
+    for (const t of Array.isArray(list) ? list : []) if (/bundled/i.test(t.name) && t.enabled === 1) await fetch('/api/v2/html_tools/' + t.id, { method: 'PATCH', credentials: 'same-origin', headers: h, body: JSON.stringify({ enabled: 0 }) });
     return n`);
 }
 
