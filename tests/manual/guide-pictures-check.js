@@ -47,6 +47,7 @@ const SAME_FEATURE = [
   ['guide-steps', 'steps-and-tasks'],
   ['guide-toc', 'side-panel-refresh'],
   ['guide-todo-notifications', 'notifications-feedback'],
+  ['guide-html-tools', 'html-tools-two-way-bridge'],
   ['guide-spreadsheets', 'spreadsheet-insert-and-view', 'spreadsheet-editing', 'spreadsheet-previews', 'sheet-frame-fits'],
 ];
 
