@@ -10834,6 +10834,7 @@ export function buildReadOnlySpreadsheetHost(
       hydrationConfirmed = true;
     }
     if (hydrationConfirmed || looksHydrated() || attempt >= 30) {
+      const firstFit = !hydrationConfirmed;
       hydrationConfirmed = true;
       applyCoordinateHeaderDimensions(sheetContainer, appearance);
       applyCoordinateHeaderStyle(sheetContainer, appearance);
@@ -10843,6 +10844,8 @@ export function buildReadOnlySpreadsheetHost(
       syncFrameToRealColumns();
       applyCellClipHeights(sheetContainer, manuallyResizedRows);
       window.requestAnimationFrame(reserveRoomForHorizontalScrollbar);
+      // the grid is sized and styled: a view page that kept the host hidden until now can show it (see activateLazySpreadsheetViews)
+      if (firstFit) host.dispatchEvent(new CustomEvent('elabftw-spreadsheet-fitted'));
       if (options.initialSelection) {
         const { col, row } = options.initialSelection;
         try {
@@ -11977,7 +11980,7 @@ export function activateLazySpreadsheetViews(root: ParentNode): void {
   const FILTER_HIDDEN_CLASS = 'toc-section-filter-hidden';
   // A well plate on a view page can be shown as the compact plate or as a spreadsheet; the switch rebuilds the host
   // in the other form. Nothing is saved, and printing follows what is shown (the registered data says which).
-  const buildViewHost = (extracted: SpreadsheetData, mode: 'plate' | 'sheet'): { host: HTMLElement; destroy: () => void } => {
+  const buildViewHost = (extracted: SpreadsheetData, mode: 'plate' | 'sheet', initialSelection?: { col: number; row: number }): { host: HTMLElement; destroy: () => void } => {
     const isPlate = extracted.kind === 'well-plate';
     const shownData: SpreadsheetData = isPlate ? { ...extracted, plateView: mode } : extracted;
     let current: HTMLElement | null = null;
@@ -11994,60 +11997,103 @@ export function activateLazySpreadsheetViews(root: ParentNode): void {
       old.replaceWith(next.host);
       if (html !== undefined) savedHtml.set(next.host, html);
       destroyers.set(next.host, next.destroy);
-      observer.unobserve(old);
-      observer.observe(next.host);
     };
     const handle = mode === 'plate'
       ? buildWellPlateHost(shownData, { onShowSheet: () => switchTo('sheet') })
-      : buildReadOnlySpreadsheetHost(shownData, isPlate ? { onShowPlate: () => switchTo('plate') } : {});
+      : buildReadOnlySpreadsheetHost(shownData, { ...(isPlate ? { onShowPlate: () => switchTo('plate') } : {}), ...(initialSelection ? { initialSelection } : {}) });
     current = handle.host;
     return { host: handle.host, destroy: handle.destroy };
   };
-  const mountTable = (el: HTMLElement): void => {
+  // Which cell of a static table was pressed: its column among the data cells and its row, or null for a row number, a column
+  // letter or anything outside the body.
+  const cellOf = (td: HTMLElement): { col: number; row: number } | null => {
+    const tr = td.closest('tr');
+    const body = tr?.parentElement;
+    if (!tr || !body || body.tagName !== 'TBODY' || td.classList.contains('spreadsheet-coordinate')) return null;
+    // a notebook has its first row in the head, not in the body
+    const headRows = body.parentElement?.querySelector('thead .spreadsheet-coordinate') ? 0 : (body.parentElement?.querySelectorAll('thead tr').length ?? 0);
+    const row = Array.from(body.children).indexOf(tr) + headRows;
+    const col = Array.from(tr.children).filter(child => !child.classList.contains('spreadsheet-coordinate')).indexOf(td);
+    return row >= 0 && col >= 0 ? { col, row } : null;
+  };
+  const mounting = new WeakSet<HTMLElement>();
+  const mountTable = (el: HTMLElement, pressed?: { col: number; row: number } | null): void => {
     // already mounted, or removed from the page in the meantime
-    if (!(el instanceof HTMLTableElement) || !el.isConnected) return;
+    if (!(el instanceof HTMLTableElement) || !el.isConnected || mounting.has(el)) return;
     const html = el.outerHTML;
+    const heightBefore = el.getBoundingClientRect().height;
     const extractedForView = extractFromTable(el);
-    const { host, destroy } = buildViewHost(extractedForView, extractedForView.kind === 'well-plate' && extractedForView.plateView !== 'sheet' ? 'plate' : 'sheet');
+    const compactPlate = extractedForView.kind === 'well-plate' && extractedForView.plateView !== 'sheet';
+    const { host, destroy } = buildViewHost(extractedForView, compactPlate ? 'plate' : 'sheet');
     host.classList.toggle(FILTER_HIDDEN_CLASS, el.classList.contains(FILTER_HIDDEN_CLASS));
-    // The table of contents links to a spreadsheet by id; keep it across the swap.
-    if (el.id) host.id = el.id;
-    el.replaceWith(host);
     savedHtml.set(host, html);
     destroyers.set(host, destroy);
-    observer.unobserve(el);
-    observer.observe(host);
-  };
-  const observer = new IntersectionObserver(entries => {
-    entries.forEach(entry => {
-      const el = entry.target as HTMLElement;
-      if (entry.isIntersecting) {
-        mountTable(el);
-      } else {
-        const html = savedHtml.get(el);
-        if (html === undefined) return; // still the static table -- nothing mounted to tear down
-        destroyers.get(el)?.();
-        savedHtml.delete(el);
-        destroyers.delete(el);
-        const parsed = document.createElement('div');
-        parsed.innerHTML = html;
-        const table = parsed.querySelector('table.elabftw-spreadsheet');
-        if (!table) return;
-        table.classList.toggle(FILTER_HIDDEN_CLASS, el.classList.contains(FILTER_HIDDEN_CLASS));
-        if (el.id) table.id = el.id;
-        el.replaceWith(table);
-        observer.unobserve(el);
-        observer.observe(table);
+    if (compactPlate) {
+      // The compact plate is not a grid and is cheap: it replaces its table at once, with the table's id for the table of contents.
+      if (el.id) host.id = el.id;
+      el.replaceWith(host);
+      return;
+    }
+    // A sheet becomes a live grid only after a click on it. The grid is built next to the table, invisible and out of the flow, so
+    // the table stays on screen, unchanged and in place, until the grid is sized and styled; then the grid takes its place (never
+    // lower than the table was, so what is below the sheet does not move).
+    mounting.add(el);
+    const wrapper = document.createElement('div');
+    wrapper.style.position = 'relative';
+    // the section filter of the table of contents hides top-level elements: it is the wrapper that stands in the text now
+    wrapper.classList.toggle(FILTER_HIDDEN_CLASS, el.classList.contains(FILTER_HIDDEN_CLASS));
+    host.classList.remove(FILTER_HIDDEN_CLASS);
+    // the wrapper stands in for the table in the layout (same margins), and keeps standing for the grid afterwards, so the grid
+    // is not moved in the page once it is built
+    const tableStyle = getComputedStyle(el);
+    wrapper.style.margin = `${tableStyle.marginTop} ${tableStyle.marginRight} ${tableStyle.marginBottom} ${tableStyle.marginLeft}`;
+    el.replaceWith(wrapper);
+    el.style.margin = '0';
+    wrapper.append(el, host);
+    Object.assign(host.style, { position: 'absolute', left: '0', right: '0', top: '0', visibility: 'hidden', margin: '0' });
+    if (heightBefore > 0) host.style.minHeight = `${Math.round(heightBefore)}px`;
+    let revealed = false;
+    const reveal = (): void => {
+      if (revealed) return;
+      revealed = true;
+      ['position', 'left', 'right', 'top', 'visibility'].forEach(name => host.style.removeProperty(name));
+      // The table of contents links to a spreadsheet by id; keep it across the swap.
+      const tableId = el.id;
+      el.remove();
+      if (tableId) wrapper.id = tableId;
+      mounting.delete(el);
+      // Select the pressed cell now, not while the grid is built: the library's own press handler runs after this one's and
+      // resets the selection of a sheet that was built during the press (the press landed outside it).
+      const grid = host.querySelector<HTMLDivElement>('.elabftw-spreadsheet-readonly-grid');
+      const mounted = grid ? getMountedWorksheet(grid) : null;
+      if (pressed && mounted) {
+        try {
+          mounted.updateSelectionFromCoords?.(pressed.col, pressed.row, pressed.col, pressed.row);
+          (jspreadsheet as unknown as { current?: unknown }).current = mounted;
+          // the grid's own keyboard target, so Ctrl+C and the arrow keys work right after the click
+          host.querySelector<HTMLElement>('.jss_textarea')?.focus({ preventScroll: true });
+        } catch {
+          // selecting is a convenience only
+        }
       }
-    });
-  }, { rootMargin: '400px 0px' });
-  tables.forEach(table => observer.observe(table));
-  // The observer only reports after the first frame; a spreadsheet or plate already in (or near) the window is
-  // built right now, so it does not first show as a plain table.
-  const nearViewport = window.innerHeight + 400;
+    };
+    host.addEventListener('elabftw-spreadsheet-fitted', () => window.requestAnimationFrame(reveal), { once: true });
+    window.setTimeout(reveal, 3000);
+  };
+  // View mode shows the plain table of every sheet and never swaps while the page scrolls: a live grid is built only for a sheet
+  // that is pressed, selecting the pressed cell, and then stays (no teardown: the cost is bounded by what the reader clicks).
+  root.addEventListener('mousedown', event => {
+    const mouse = event as MouseEvent;
+    const target = mouse.target;
+    if (mouse.button !== 0 || !(target instanceof Element) || target.closest('a[href]')) return;
+    const table = target.closest<HTMLTableElement>('table.elabftw-spreadsheet');
+    if (!table || !root.contains(table)) return;
+    const td = target.closest<HTMLElement>('td');
+    mountTable(table, td ? cellOf(td) : null);
+  }, true);
+  // Compact well plates are built at once.
   tables.forEach(table => {
-    const { top, bottom } = table.getBoundingClientRect();
-    if (bottom >= -400 && top <= nearViewport) mountTable(table);
+    if (table.dataset.spreadsheetStyle === 'well-plate' && extractFromTable(table).plateView !== 'sheet') mountTable(table);
   });
 }
 
