@@ -8,6 +8,7 @@ import { entity } from './getEntity';
 import { Action, EntityType, LinkSubModel, Model } from './interfaces';
 import { confirmLeaveEditing, escapeHTML, isEditingEntity, reloadElements } from './misc';
 import { notify } from './notify';
+import { buildStepBody } from './pm-task-items';
 import SidePanel from './SidePanel.class';
 
 // Set by ProjectManagementBoard.svelte while a task's detail dialog is open,
@@ -772,8 +773,7 @@ export default class FavoriteFilters extends SidePanel {
   ): Promise<void> {
     if (!activePmTask) return;
     const label = result.category_title ? `${result.category_title} – ${result.title}` : result.title;
-    const escapedLabel = label.replace(/([\\[\]])/g, '\\$1');
-    const body = `[${escapedLabel}](elabftw-entity:${entityType}:${result.id})`;
+    const body = buildStepBody(label, entityType, result.id);
     if (activePmTask.id === 0) {
       window.dispatchEvent(new CustomEvent('elabftw:pm-draft-item', {
         detail: { entityType, entityId: result.id, title: result.title, body },

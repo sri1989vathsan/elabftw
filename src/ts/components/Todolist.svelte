@@ -16,6 +16,7 @@
   import { toRelative } from '../misc';
   import { applyMention, extractMentionQuery, wrapMentionsAsHtml, stripMentionHtml } from '../mentions';
   import { fetchLinkPreviewLabel, handleLinkPreviewPaste } from '../linkPreview';
+  import { parseStepEntityLink, stepPlainText } from '../pm-task-items';
   import RepeatControl, { type RepeatRule } from './RepeatControl.svelte';
   import { endChoices, endTimeOf, endsNextDay, lengthOf } from '../taskTimes';
   import { readTaskCalendars, setTaskCalendar, watchCalendarChoices, type CalendarChoices } from '../googleTaskCalendars';
@@ -2399,7 +2400,7 @@
           {#each calendarCompletedSteps as step (`${step.entity_type}-${step.step_id}`)}
             <li class='list-group-item todo-completed-entry'>
               <div class='flex-grow-1 min-width-0'>
-                <div><i class='fas fa-list-check fa-fw mr-1' aria-hidden='true'></i>{step.step_body}</div>
+                <div><i class='fas fa-list-check fa-fw mr-1' aria-hidden='true'></i>{stepPlainText(step.step_body)}</div>
                 <div class='small todo-secondary-text'>
                   <a href={`${step.entity_page}?mode=view&id=${step.entity_id}`}>{step.entity_title}</a>
                   · {formatDeadline(step.finished_time)}
@@ -2686,13 +2687,20 @@
                     <button type='button' class='btn btn-primary btn-sm mr-1' disabled={!editStepDraft.trim()} on:click={() => saveEditStep(step)}>{t('Save')}</button>
                     <button type='button' class='btn btn-ghost btn-sm' on:click={cancelEditStep}>{t('Cancel')}</button>
                   {:else}
+                    {@const stepLink = parseStepEntityLink(step.body)}
                     <input
                       type='checkbox'
                       checked={step.finished}
                       on:change={() => toggleStep(step)}
-                      aria-label={step.body}
+                      aria-label={stepPlainText(step.body)}
                     />
-                    <span class='pm-step-body'>{step.body}</span>
+                    <span class='pm-step-body'>
+                      {#if stepLink}
+                        <span class='badge badge-info mr-1'>{entityTypeLabel(stepLink.entityType)}</span><a href={`${ENTITY_TYPE_PAGES[stepLink.entityType]}?mode=view&id=${stepLink.entityId}`} target='_blank' rel='noreferrer noopener'>{stepLink.label}</a>
+                      {:else}
+                        {step.body}
+                      {/if}
+                    </span>
                     <div class='pm-item-actions'>
                       <button type='button' class='btn-unstyled pm-comment-delete' title={t('Edit')} aria-label={t('Edit')} on:click={() => startEditStep(step)}>
                         <i class='fas fa-pen fa-fw' aria-hidden='true'></i>

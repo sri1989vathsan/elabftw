@@ -8,6 +8,7 @@
   import { Notification as AppNotification } from '../Notifications.class';
   import { applyMention, extractMentionQuery, wrapMentionsAsHtml, stripMentionHtml } from '../mentions';
   import { fetchLinkPreviewLabel, handleLinkPreviewPaste } from '../linkPreview';
+  import { parseStepEntityLink, stepPlainText } from '../pm-task-items';
   import ProjectCanvas from './ProjectCanvas.svelte';
 
   // Closes the @mention dropdown on any click outside its own container --
@@ -641,14 +642,11 @@
   // and building the href with entityViewUrl() -- the exact same
   // function a real entity_link already uses below -- removes that
   // mismatch entirely.
-  const STEP_LINK_PATTERN = /^\[(.+)\]\(elabftw-entity:([a-z_]+):(\d+)\)$/;
   function parseStepLink(body: string): { label: string; url: string; entityType: EntityLinkType } | null {
-    const match = STEP_LINK_PATTERN.exec(body);
-    if (!match) return null;
-    const entityType = match[2] as EntityLinkType;
-    if (!(entityType in ENTITY_TYPE_PAGES)) return null;
-    const url = entityViewUrl({ entity_type: entityType, entity_id: Number(match[3]), url: null });
-    return { label: match[1].replace(/\\([\\[\]])/g, '$1'), url, entityType };
+    const parsed = parseStepEntityLink(body);
+    if (!parsed) return null;
+    const url = entityViewUrl({ entity_type: parsed.entityType, entity_id: parsed.entityId, url: null });
+    return { label: parsed.label, url, entityType: parsed.entityType };
   }
 
   // Links pasted into the task dialog are stored as weblinks, including
@@ -3373,7 +3371,7 @@
                       type="checkbox"
                       checked={step.finished}
                       on:change={() => toggleStep(step)}
-                      aria-label={step.body}
+                      aria-label={stepPlainText(step.body)}
                     />
                     <span class="pm-step-body">
                       {#if stepLink}
