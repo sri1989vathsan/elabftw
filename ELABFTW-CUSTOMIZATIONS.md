@@ -659,12 +659,17 @@ uses it.
 
 The spreadsheet popup (`.inline-spreadsheet-overlay`) no longer covers an open sidebar: it fits the room beside the left side panels (`--side-panel-width`) and the HTML tool workspace on the right, so a sidebar can be closed with the popup open and the popup then widens to the page.
 
-The flag is on. The main text toolbar has an **HTML tools** button (after the spreadsheet tools button, `custom-editor/HtmlToolsExtension.ts`, only when the
+The flag `FeatureFlags::HTML_TOOLS` is on. The main text toolbar has an **HTML tools** button (after the spreadsheet tools button, `custom-editor/HtmlToolsExtension.ts`, only when the
 feature is on): its dropdown lists the installed tools; a pick dispatches the `open-html-tool` window event and `HtmlToolsPanel` opens that tool in the
 workspace beside the page, so the text stays visible. The eight tools of https://moors-code.github.io/Lab_Protocols/ were installed in the local
 dev database (qPCR from `docs/html-tool-bridge/qpcr.html`, the other seven unchanged); Mouse Registry and Freezer Inventory talk to Google Sheets (which the tool frame's `connect-src 'none'` blocks).
 Five of the tools (all but qPCR, which has its own buttons, and the two registries) have a pick bridge added with `docs/html-tool-bridge/add-bridge.py`: a bar with
 **Pick → eLabFTW** (click a table or result block) and **Selection → eLabFTW**; the transfection and lentivirus tools also have plate buttons.
+
+Two-way bridge (`src/ts/html-tool-entry-bridge.ts`, hooked into `html-tool-bridge.ts` with one small block): a tool can ask `get-context`, `get-entry` (title, text, tables, extra fields, metadata, tags),
+`list-attachments` and `read-attachment`, and `save-result` (extra-field values through `updatemetadatafield`, or a .json/.csv/.tsv/.txt/.png file as a new version through `uploads/ID` with `action=replace`, the sequence
+viewer's way). Everything runs with the user's own session; locked entries and users who cannot write are refused; answers go to the asking frame only. Example tool `docs/html-tool-bridge/entry-example.html`; check
+`tests/manual/html-tool-bridge-check.js` (`--broken` is a self-test), soak scenario `html-tool-bridge-read`. See `docs/html-tool-bridge/README.md`.
 
 ## General Merge Notes
 

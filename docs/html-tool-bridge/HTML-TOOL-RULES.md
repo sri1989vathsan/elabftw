@@ -3,8 +3,8 @@
 Give this file to whoever, or whatever AI, writes or edits an HTML tool. A tool that follows it works on its own in any browser and,
 when opened inside eLabFTW (HTML tools side panel, toolbox icon), can put its results into the main text of the experiment being edited.
 
-> Status: the HTML tools feature is switched off in this fork (`FeatureFlags::HTML_TOOLS = false`). These rules describe the bridge as it is
-> built (`src/ts/html-tool-bridge.ts`); they apply once the feature is switched on.
+> Status: the HTML tools feature is on in this fork (`FeatureFlags::HTML_TOOLS = true`). These rules describe the bridge as it is
+> built (`src/ts/html-tool-bridge.ts` for tool to text, `src/ts/html-tool-entry-bridge.ts` for reading the entry and saving a result back).
 
 ## 1. How it works (what you can and cannot do)
 
@@ -12,9 +12,11 @@ when opened inside eLabFTW (HTML tools side panel, toolbox icon), can put its re
 - eLabFTW runs it in a **sandboxed iframe**: no access to the page, the session, cookies or the logged-in user, and **no network**
   (`connect-src 'none'`). `fetch`, XHR, WebSocket, Google Sheets/Apps Script, CDNs and web fonts do not work. Put every script, style,
   font and image inside the file (inline or `data:` URIs, or files in the zip).
-- The only way out is `window.parent.postMessage(message, '*')`. eLabFTW accepts a message only from the tool's own frame, rebuilds its content
+- The only way out (and in) is `window.parent.postMessage(message, '*')` and the answers that come back as messages. eLabFTW accepts a message only from the tool's own frame, rebuilds its content
   from plain values (it never runs anything the tool sends) and inserts it at the cursor of the entry being edited, as **one undo step**.
 - If no entry is open in edit mode, nothing is inserted and the user is told so. The tool must not depend on a reply to an insert.
+- A tool can also **read the entry it was opened from and save a result back** (section 10): the page does it with the signed-in user's own rights, refuses locked entries and
+  anything the user may not write, and answers only the tool that asked. A tool opened on its own (new window) or from a page that is not an entry gets `no-entry`.
 - `localStorage` may be unavailable in the sandbox: wrap it in `try/catch` and keep the tool working without it.
 
 ## 2. Rules for every tool
@@ -116,7 +118,8 @@ A tool may define `window.elabftwItemLinks = () => [{ id, title }]` to have an "
 | Google Sheets / Apps Script sync, any `fetch` | Search the inventory (section 5) or keep the data in the file; export/import as a file the user selects |
 | CDN scripts, fonts, icons | Inline them or put them in the zip |
 | `window.open`, popups, downloads via links to other sites | Show the result on the page or send it to the entry |
-| Reading the entry's text | Not possible (one-way, tool → entry) |
+| Reading the entry's text, tables or extra fields | `get-entry` (section 10) |
+| Keeping a result with the entry | `save-result` with an extra field or a `.json`/`.csv`/`.png` file (section 10) |
 | Saving settings between sessions | `localStorage` in `try/catch`, or nothing |
 
 ## 8. Checklist (tick every line before installing)
@@ -128,8 +131,35 @@ A tool may define `window.elabftwItemLinks = () => [{ id, title }]` to have an "
 - [ ] Nothing is sent on load; nothing exceeds the limits in section 4.
 - [ ] Plate wells use names `A1`..; sizes 6/12/24/48/96/384; colours are `#hex`.
 - [ ] Inventory IDs in `[[item:ID|label]]` came from a search.
+- [ ] A tool that reads or saves: it works when the answer is `no-entry`, `locked`, `forbidden` or `timeout` (shows the message, loses nothing), and it saves only on a click.
 - [ ] Tested inside eLabFTW: with an entry open in edit mode the result appears at the cursor and one Ctrl+Z removes it; with no entry open the user gets a message and nothing breaks.
 
 ## 9. Install
 
 Administration → HTML tools (sysadmin) → upload the `.html` or `.zip`. Open it from the toolbox icon in the side rail.
+
+## 10. Reading the entry and saving a result back
+
+Every request is `{ elabftw: 1, type, requestId, ... }` and is answered with `{ elabftw: 1, type: 'result', request, requestId, ok, data | error: { code, message } }`.
+Check `e.source === window.parent` and the `requestId` of every answer; give up after about 20 seconds. Copy the `eLabFTW BRIDGE (entry)` block of `entry-example.html`, which does this and gives
+`elabftw.context()`, `getEntry()`, `listAttachments()`, `readAttachment()` and `saveResult()`.
+
+| Request | What you send | What you get |
+|---|---|---|
+| `get-context` | nothing | `{ entry: { type, id, mode, locked, canWrite } }` or `{ entry: null }` |
+| `get-entry` | `include?: ['body', 'tables', 'extra_fields', 'metadata', 'tags']` | `title`, `body_text` (the editor's text with unsaved changes on the edit page), `tables: [{ caption, kind, rows }]`, `extra_fields: { name: { type, value, options? } }`, `metadata`, `tags`, `locked`, `canWrite` |
+| `list-attachments` | nothing | `attachments: [{ id, name, size, created_at }]` (newest version of each name) |
+| `read-attachment` | `name` or `id`, `as?: 'text' \| 'base64'` | `text` (text-like files) or `base64` |
+| `save-result` | `extra_fields?: { 'Field name': value }`, `attachment?: { name, text \| base64 }`, `comment?` | what was written |
+
+Rules for tools that save:
+
+1. **Save only on a click** ("Save result to entry"), never on load or on a timer; say what was saved from the answer.
+2. **`extra_fields` can only set the value of a field the entry already has** (the template defines it). Use the exact field name. Numbers for number fields, one of the options for select/radio fields, `true`/`false` for checkboxes. A read-only field is refused. All fields are checked before any is written.
+3. **Attachments**: a plain file name ending in `.json` (valid JSON), `.csv`, `.tsv`, `.txt` (send `text`) or `.png` (send `base64`), up to 5 MB. Saving the same name again makes the next version; the old one stays in the entry's history. Use a stable name (`qpcr-result.json`), not a new name per click.
+4. **Handle the refusals**: `no-entry` (not opened from an entry), `locked`, `forbidden` (the user may not write; the tool may still read), `no-such-field`, `read-only`, `bad-value`, `bad-name`, `bad-request`, `too-large`, `not-found`, `busy`, `failed`. Show `error.message`; keep the tool's own result on screen so nothing is lost.
+5. **Do not assume more than the entry in front of the user.** There is no way to name another entry, user or URL; do not try. At most 4 requests at once.
+6. **Put the data in one place**: a small value the entry should show or search (a count, a concentration, a verdict) goes to an extra field; the full result goes to one JSON/CSV/PNG file.
+7. Tables come back as the text the cells show (formulas as results); parse numbers yourself (`Number('12.5')`) and never rely on a table having a header row.
+
+Limits: request message 8 MB; `body_text` 200 000 characters; at most 30 tables (400 rows, 100 columns, 2 000 characters per cell); at most 50 fields written at once, 5 000 characters per value; attachment name 120 characters.

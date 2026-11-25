@@ -1,9 +1,9 @@
-# HTML tools: sending results to the main text
+# HTML tools: sending results to the main text, reading the entry, saving results back
 
 The HTML tools of this fork (the side panel with the toolbox icon, installed by a sysadmin as one `.html` file or a `.zip`) run in a
 sandboxed frame: they cannot read the page or the session. A tool can still hand a result to the experiment being edited by posting a
 message to the page around it. eLabFTW (`src/ts/html-tool-bridge.ts`) accepts messages only from the tool frame, rebuilds what they
-carry (plain strings, colours checked) and inserts it at the cursor as one undo step. Nothing is inserted when no entry is being edited.
+carry (plain strings, colours checked) and inserts it at the cursor as one undo step. Nothing is inserted when no entry is being edited. (The same bridge also reads the entry and saves results back; see below.)
 
 ```js
 // inside the tool
@@ -26,6 +26,63 @@ need the same small block (look for `eLabFTW BRIDGE` in the file) and one button
 
 Install a tool: Administration, HTML tools (sysadmin), upload the file. Open it from the toolbox icon on any page; on an edit page the
 buttons insert into the main text.
+
+## Reading the entry and saving a result back (two-way)
+
+Since the entry-bridge a tool can also ask the page for the entry it was opened from and hand a result back to it. The page does everything with the
+signed-in user's own session (the same API the page itself uses): a tool reads what that user may read and writes only where that user may write, a
+locked entry is refused, and nothing a tool sends is ever run. Code: `src/ts/html-tool-entry-bridge.ts` (the messages) and `src/ts/html-tool-bridge.ts`
+(the listener: only the tool frame's window is listened to, whatever origin the message claims; the answer goes to that frame only).
+
+Every request is `{ elabftw: 1, type, requestId, ... }` (`requestId`: your own string, at most 64 characters). The answer is
+`{ elabftw: 1, type: 'result', request: <type>, requestId, ok: true, data }` or `{ ..., ok: false, error: { code, message } }`.
+
+| request | extra keys | `data` of the answer |
+|---|---|---|
+| `get-context` | none | `{ entry: { type, id, mode: 'view' \| 'edit', locked, canWrite } }`, or `{ entry: null }` on a page that is not an entry |
+| `get-entry` | `include?` (any of `body`, `tables`, `extra_fields`, `metadata`, `tags`; default all) | `{ id, type, title, mode, locked, canWrite, body_text, body_truncated, body_from_editor, tables, extra_fields, metadata, tags }` |
+| `list-attachments` | none | `{ attachments: [{ id, name, size, comment, created_at, extension }] }`, the newest version of each name |
+| `read-attachment` | `id` or `name`, `as?` (`'text'` or `'base64'`) | `{ id, name, size, created_at, text }` (text, json, csv, tsv, fasta, GenBank, ...) or `{ ..., base64 }` (everything else) |
+| `save-result` | `extra_fields?: { 'Field name': value }`, `attachment?: { name, text \| base64 }`, `comment?` | `{ extra_fields: [names written], attachment: { name, size, id, newVersion } }` |
+
+Details that matter:
+
+- **Which entry.** The tool belongs to the entry whose page is open (an experiment, a resource, a template). Opened on a page that is not an entry (a list, the
+  dashboard) `get-context` gives `entry: null` and every other request answers `no-entry`. Opened in a new window (not a frame) there is no page around the tool at all:
+  `window.parent === window`, so nothing can be asked.
+- **`body_text`** is the plain text of the main text (tables included as tab-separated text), cut at 200 000 characters. On the edit page it is the text of the editor as it is
+  *now*, unsaved changes included (`body_from_editor: true`).
+- **`tables`**: `[{ index, kind, caption, rows }]` for every table of the text (at most 30; 400 rows, 100 columns, 2 000 characters per cell). `kind` is `table` for a
+  plain table and `standard`, `notebook` or `well-plate` for a spreadsheet; `rows` are the values the cells show (a formula as its result), without the row and column labels (A, B, 1, 2).
+- **`extra_fields`**: `{ name: { type, value, unit?, options?, readonly? } }`; `metadata` is the whole metadata object (left out above 200 000 characters, then `metadata_truncated: true`).
+- **`save-result` with `extra_fields`** writes the *value* of a field the entry already has (the same call the page makes when a field is edited, so it is in the changelog). A field the
+  entry does not have is refused (`no-such-field`: add the field to the entry or to its template first), so is a read-only field (`read-only`), a number field given text, a select/radio value
+  that is not one of its options, and a checkbox given anything but `true`/`false` (`bad-value`). Everything is checked before the first write: either all the fields are saved or none.
+  A tool sends numbers as numbers or strings.
+- **`save-result` with `attachment`**: `name` is a plain file name (letters, digits, space, `. _ - ( )`, one extension, at most 120 characters) ending in `.json` (must parse), `.csv`, `.tsv`, `.txt`
+  (all sent as `text`) or `.png` (sent as `base64`, checked to be a PNG). Up to 5 MB. When the entry already has a file of that name the new one is saved as its **next version**, the same call the sequence
+  viewer makes (`POST uploads/ID` with `action=replace`): the old version stays in the entry's history as an archived file. Fields are saved first, then the file; the answer says what was written.
+- **Refusals** (`error.code`): `no-entry`, `locked`, `forbidden` (the user may not write here), `no-such-field`, `read-only`, `bad-value`, `bad-name`, `bad-request`, `too-large`, `not-found`, `busy`
+  (more than 4 requests at once), `failed`. A message of more than 8 MB is answered `too-large`. A request with a `type` the page does not know gets no answer at all.
+- **Limits of trust.** A tool is sandboxed (no network, opaque origin); the page never lets it choose a URL, an entry or a user. It can only talk about the entry the page shows.
+
+The helper block in `entry-example.html` (look for `eLabFTW BRIDGE (entry)`) wraps this as promises: `elabftw.context()`, `elabftw.getEntry(include?)`, `elabftw.listAttachments()`,
+`elabftw.readAttachment(nameOrId, as?)`, `elabftw.saveResult({ extra_fields, attachment, comment })`; a refused request rejects with an `Error` whose `code` is the code above (`timeout` after 20 s;
+`no-entry` at once when the tool is not in a frame). Copy that block into any tool.
+
+```js
+elabftw.getEntry(['tables', 'extra_fields']).then(entry => {
+  const volumes = entry.tables[0].rows.slice(1).map(row => Number(row[1]));
+  return elabftw.saveResult({
+    extra_fields: { 'Total volume (µL)': volumes.reduce((a, b) => a + b, 0) },
+    attachment: { name: 'volumes.json', text: JSON.stringify({ volumes }) },
+  });
+}).catch(error => console.warn(error.code, error.message));
+```
+
+**Example tool:** `entry-example.html` ("Entry reader"): *Read entry* shows the title, word count, number of tables, the numbers found in the tables and the extra-field names; *Save result to
+entry* saves `entry-reader-result.json` (a new version each time) and, when the entry has a text extra field named `Reader result`, fills it. Install it like any tool (Administration, HTML tools).
+`tests/manual/html-tool-bridge-check.js` installs it, clicks through it and checks every message above (and that it fails when the bridge is broken: `--broken`).
 
 ## The other tools: the pick bridge
 
