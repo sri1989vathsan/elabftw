@@ -4,19 +4,22 @@
   if(window.parent===window) return;
   var b=document.createElement('button'); b.type='button'; b.textContent='Plates → eLabFTW';
   b.title='Insert the plates you have filled into the main text, one well plate each';
-  function plate(caption,wellIds,state,conds){
+  function plate(caption,wellIds,state,conds,amounts){
     var wells={}, groups={}, rows={};
     wellIds.forEach(function(w){
       var c=conds.filter(function(x){return x.id===state[w];})[0]; if(!c) return;
       wells[w]={label:String(conds.indexOf(c)+1),group:c.name,color:c.color}; groups[c.name]=c.color; rows[w]=[c.name];
+      // the production plate: the plasmid amount of this well (the tool's default or what the user changed), in ng
+      if(amounts&&window.lentiWellAmounts){ var a=window.lentiWellAmounts(w); rows[w]=[c.name,String(a.pax2),String(a.vsvg),String(a.lenti)]; }
     });
     if(!Object.keys(wells).length) return null;
     return {type:'insert-plate',plateSize:wellIds.length,caption:caption,wells:wells,
-      groups:Object.keys(groups).map(function(n){return {name:n,color:groups[n]};}),table:{columns:['Condition'],rows:rows}};
+      groups:Object.keys(groups).map(function(n){return {name:n,color:groups[n]};}),
+      table:{columns:amounts?['Condition','psPAX2 (ng)','VSV-G (ng)','Lentivector (ng)']:['Condition'],rows:rows}};
   }
   b.addEventListener('click',function(){
     var out=[];
-    out.push(plate('Virus production plate',getProdWellIds(),prodLayout.wellState,prodLayout.constructs));
+    out.push(plate('Virus production plate',getProdWellIds(),prodLayout.wellState,prodLayout.constructs,true));
     out.push(plate('Transduction plate',getWellIds('cells'),planners.cells.wellState,planners.cells.conditions));
     out.push(plate('Organoid transduction plate',getWellIds('orgs'),planners.orgs.wellState,planners.orgs.conditions));
     out=out.filter(Boolean);
