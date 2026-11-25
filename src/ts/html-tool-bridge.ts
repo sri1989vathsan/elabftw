@@ -16,6 +16,8 @@
  *                   tool, is { elabftw: 1, type: 'items', requestId, items: [{ id, title, category, url, fields }] }
  *                   or { type: 'items-error', requestId, message }. The page searches with the user's own session, so a
  *                   tool sees only what that user may read, and nothing is ever written by a search.
+ *  - get-context, get-entry, list-attachments, read-attachment, save-result: the other way, from the entry to the tool and back;
+ *                   see html-tool-entry-bridge.ts
  * @author eLabFTW contributors
  * @license AGPL-3.0
  */
@@ -23,6 +25,7 @@ import { Notification } from './Notifications.class';
 import type { SpreadsheetData } from './inline-spreadsheet';
 import { ApiC } from './api';
 import { entity } from './getEntity';
+import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './html-tool-entry-bridge';
 import { escapeExtendedQuery, escapeHTML, reloadElements } from './misc';
 
 const MAX_MESSAGE_CHARS = 1_000_000;
@@ -193,6 +196,11 @@ export function listenForHtmlToolMessages(getFrameWindow: () => Window | null | 
       searchItems(message)
         .then(items => reply({ type: 'items', items }))
         .catch(() => reply({ type: 'items-error', message: 'The inventory could not be searched.' }));
+      return;
+    }
+    // reading the entry and saving a result back (html-tool-entry-bridge.ts); answered to the asking tool only
+    if (ENTRY_REQUEST_TYPES.includes(message.type)) {
+      void handleEntryRequest(message).then(answer => frameWindow.postMessage(answer, '*'));
       return;
     }
     const notify = new Notification();
