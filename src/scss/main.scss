@@ -6311,7 +6311,35 @@ body.side-panel-resizing * {
 }
 
 .html-tool-card-hidden {
-  opacity: 0.6;
+  border-style: dashed;
+
+  .html-tool-card-title {
+    font-style: italic;
+  }
+}
+
+.html-tool-group-title {
+  color: var(--chrome-fg);
+  letter-spacing: 0.04em;
+}
+
+// the Manage link is a button on the dark panel: it takes the panel's own text colour, never the blue of a link
+#htmlToolsPanel .html-tool-manage,
+#htmlToolsPanel .html-tool-manage:hover,
+#htmlToolsPanel .html-tool-manage:focus {
+  color: var(--chrome-fg);
+  text-decoration: underline;
+}
+
+#htmlToolsPanel #htmlToolsStatus,
+#htmlToolsPanel .color-medium {
+  color: var(--chrome-muted);
+}
+
+.html-tool-card-actions .html-tool-bookmark.btn-warning {
+  background-color: #f5c518;
+  border-color: #f5c518;
+  color: #1f1f1f;
 }
 
 .html-tool-card-actions {

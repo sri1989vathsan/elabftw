@@ -96,7 +96,7 @@ export default class HtmlToolsPanel extends SidePanel {
     const others = visible.filter(tool => !Number(tool.bookmarked));
     const heading = (text: string, icon: string): HTMLElement => {
       const element = document.createElement('h5');
-      element.className = 'html-tool-group-title small text-uppercase color-medium mt-3 mb-1';
+      element.className = 'html-tool-group-title small text-uppercase mt-3 mb-1';
       element.innerHTML = `<i class="fas ${icon} fa-fw mr-1" aria-hidden="true"></i>`;
       element.append(text);
       return element;
@@ -116,7 +116,7 @@ export default class HtmlToolsPanel extends SidePanel {
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.id = 'htmlToolsShowHidden';
-    toggle.className = 'btn btn-link btn-sm p-0 mt-3 d-block';
+    toggle.className = 'btn btn-sm p-0 mt-3 d-block html-tool-manage';
     const hiddenCount = this.tools.filter(tool => Number(tool.hidden)).length;
     toggle.textContent = this.showHidden ? 'Hide the hidden tools again' : `Manage: show ${hiddenCount} hidden tool${hiddenCount === 1 ? '' : 's'}`;
     toggle.addEventListener('click', () => {
