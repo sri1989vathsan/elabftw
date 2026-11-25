@@ -47,6 +47,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'wheel-over-sheet');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'wheel-over-sheet');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'plate-popup-narrow');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'row-resize-selected');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -3786,6 +3787,97 @@ async function spreadsheetSoak(options = {}) {
           [...dialog.querySelectorAll('button')].find(b => /^Cancel/.test(b.textContent.trim()))?.click();
           for (let i = 0; i < 60 && document.querySelector('.wp-dialog'); i++) await sleep(50);
         }
+      }
+    },
+    // Dragging a row border changes every selected row (like a dragged column border changes every selected column), as one undo step;
+    // the border of a row outside the selection, or with a single row selected, changes only that row. In the grid in the text and in the
+    // popup: rows 2-4 selected + border of row 3 -> all three the same new height; a single row; an unselected row's border while rows
+    // 2-4 stay selected; three Undos, three Redos; the stored table holds the heights (what a reload shows). Also run alone by
+    // `row-resize-selected-check.js`.
+    async 'row-resize-selected'() {
+      const rowEl = (root, r) => root.querySelectorAll('.jss_worksheet tbody tr')[r];
+      const heightOf = (root, r) => Math.round(rowEl(root, r).getBoundingClientRect().height);
+      const all = root => Array.from(root.querySelectorAll('.jss_worksheet tbody tr'), (_, r) => heightOf(root, r));
+      const selectRows = async (root, first, last) => {
+        const header = r => rowEl(root, r).querySelector('td.jss_row');
+        press(header(first)); await sleep(150);
+        if (last > first) { press(header(last), { shiftKey: true }); await sleep(250); }
+      };
+      const dragBorder = async (root, r, delta) => {
+        const header = rowEl(root, r).querySelector('td.jss_row');
+        const b = header.getBoundingClientRect();
+        const init = { bubbles: true, cancelable: true, view: window, clientX: b.x + b.width / 2, clientY: b.bottom - 2, button: 0, buttons: 1 };
+        header.dispatchEvent(new PointerEvent('pointerdown', init)); header.dispatchEvent(new MouseEvent('mousedown', init));
+        await sleep(100);
+        for (const step of [0.3, 0.7, 1]) document.dispatchEvent(new MouseEvent('mousemove', { ...init, clientY: init.clientY + delta * step }));
+        await sleep(100);
+        window.dispatchEvent(new MouseEvent('mouseup', { ...init, buttons: 0, clientY: init.clientY + delta }));
+        header.dispatchEvent(new MouseEvent('mouseup', { ...init, buttons: 0, clientY: init.clientY + delta }));
+        await sleep(500);
+      };
+      // within a pixel: an undone row goes back to the library's 34 px default, a never-resized row to its natural 33 px
+      const same = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 1);
+      const run = async (root, where, undo) => {
+        const problem = text => dataLoss.push({ context, table: `row resize (${where})`, problem: `row-resize-selected (${where}): ${text}` });
+        const h0 = all(root);
+        // the popup can show fewer rows than the grid in the text: a single row and an unselected row are picked from what is there
+        if (h0.length < 5) { problem(`only ${h0.length} rows to work with`); return null; }
+        const single = h0.length > 5 ? 5 : 4; const unsel = h0.length > 6 ? 6 : 0;
+        const others = (ex) => h0.map((_, r) => r).filter(r => !ex.includes(r));
+        // rows 2-4 selected, border of row 3: all three change by the same amount, nothing else does
+        await selectRows(root, 1, 3);
+        await dragBorder(root, 2, 30);
+        const h1 = all(root);
+        if (!(h1[1] === h1[2] && h1[2] === h1[3] && h1[2] >= h0[2] + 20)) problem(`rows 2-4 selected, border of row 3 dragged: heights ${h0.slice(1, 4)} -> ${h1.slice(1, 4)}, expected three equal taller rows`);
+        if (!others([1, 2, 3]).every(r => h1[r] === h0[r])) problem(`other rows changed: ${h0} -> ${h1}`);
+        // one row selected: only that row
+        await selectRows(root, single, single);
+        await dragBorder(root, single, 20);
+        const h2 = all(root);
+        if (!(h2[single] >= h1[single] + 12) || !others([single]).every(r => h2[r] === h1[r])) problem(`single row ${single + 1} selected and dragged: ${h1} -> ${h2}`);
+        // rows 2-4 selected, border of the unselected row 7: only row 7
+        await selectRows(root, 1, 3);
+        await dragBorder(root, unsel, 20);
+        const h3 = all(root);
+        if (!(h3[unsel] >= h2[unsel] + 12) || !others([unsel]).every(r => h3[r] === h2[r])) problem(`border of unselected row ${unsel + 1} with rows 2-4 selected: ${h2} -> ${h3}`);
+        note(`row-resize-selected-${where}`);
+        if (undo) {
+          // each drag is one undo step, however many rows it changed
+          await undoKey(undo, false); const u1 = all(api.overlayElement(undo));
+          await undoKey(undo, false); const u2 = all(api.overlayElement(undo));
+          await undoKey(undo, false); const u3 = all(api.overlayElement(undo));
+          if (!same(u1, h2)) problem(`Undo 1: ${h3} -> ${u1}, expected ${h2}`);
+          if (!same(u2, h1)) problem(`Undo 2: ${u1} -> ${u2}, expected ${h1}`);
+          if (!same(u3, h0)) problem(`Undo 3 (the three-row drag in one step): ${u2} -> ${u3}, expected ${h0}`);
+          for (let k = 0; k < 3; k++) await undoKey(undo, true);
+          const r3 = all(api.overlayElement(undo));
+          if (!same(r3, h3)) problem(`three Redos: ${u3} -> ${r3}, expected ${h3}`);
+        }
+        return { h1, h3 };
+      };
+      const uid = await createTable('row resize selected', { rows: 8, cols: 3 });
+      if (!uid) return;
+      const root = api.overlayElement(uid) || await live(uid);
+      const res = await run(root, 'grid', uid);
+      // the stored table (what a reload loads) holds the heights of the three rows
+      await sleep(config.settleMs + 800);
+      const decode = raw => { try { return JSON.parse(decodeURIComponent(escape(atob(raw)))); } catch (e) { try { return JSON.parse(atob(raw)); } catch (e2) { return null; } } };
+      const stored = decode(tableEl(uid).dataset.spreadsheet || '')?.rowHeights ?? {};
+      const [a, b, c] = ['1', '2', '3'].map(k => stored[k]);
+      if (!(a && a === b && b === c && Math.abs(a - res.h3[1]) <= 2)) dataLoss.push({ context, table: 'row resize selected', problem: `row-resize-selected: the saved heights of rows 2-4 are ${a}, ${b}, ${c}; the grid shows ${res.h3.slice(1, 4)}` });
+      await verify('row-resize-selected: after the drags', true);
+      // the same in the popup
+      const popupRoot = await live(uid);
+      const button = popupRoot.querySelector('.elabftw-spreadsheet-readonly-open-editor');
+      if (button) {
+        button.click();
+        let dialog = null;
+        for (let i = 0; i < 60 && !(dialog = document.querySelector('.inline-spreadsheet-dialog')); i++) await sleep(50);
+        if (dialog) {
+          await sleep(500);
+          try { await run(dialog, 'popup', null); }
+          finally { [...dialog.querySelectorAll('button')].find(x => /^Cancel/.test(x.textContent.trim()))?.click(); for (let i = 0; i < 60 && document.querySelector('.inline-spreadsheet-dialog'); i++) await sleep(50); }
+        } else fail('row-resize-selected: the popup did not open');
       }
     },
     // Dragging over cells: the selection follows, the fill handle lets go of the pointer meanwhile and comes back.
