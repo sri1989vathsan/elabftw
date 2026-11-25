@@ -54,7 +54,7 @@ async function startChrome(W = 1400, H = 900) {
       await sleep(2500);
       for (let i = 0; i < 60 && /login\.php/.test(await c.js('return location.href').catch(() => 'login.php')); i++) await sleep(500);
     },
-    async close() { closing = true; try { ws.close(); } catch { /* */ } proc.kill(); await sleep(1000); fs.rmSync(dir, { recursive: true, force: true }); },
+    async close() { closing = true; try { ws.close(); } catch { /* */ } proc.kill(); await sleep(1500); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); } catch { /* the profile folder is left for the system to clear */ } },
   };
   return c;
 }

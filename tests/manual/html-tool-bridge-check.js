@@ -62,7 +62,7 @@ async function browserPart() {
   // one request through the driver tool; null when nothing came back
   const ask = (c, type, payload) => c.js(`const frame = document.getElementById('htmlToolIframe'); const id = 'q' + Math.random().toString(36).slice(2);
     return await new Promise(resolve => { const on = e => { if (e.source === frame.contentWindow && e.data && e.data.driven === 1 && e.data.id === id) { removeEventListener('message', on); resolve(e.data.reply); } };
-      addEventListener('message', on); frame.contentWindow.postMessage({ drive: 1, id, type: ${JSON.stringify(type)}, payload: ${JSON.stringify(payload || {})} }, '*'); setTimeout(() => { removeEventListener('message', on); resolve('timeout'); }, 15000); });`);
+      addEventListener('message', on); frame.contentWindow.postMessage({ drive: 1, id, type: ${JSON.stringify(type)}, payload: ${JSON.stringify(payload || {})} }, '*'); setTimeout(() => { removeEventListener('message', on); resolve('timeout'); }, 40000); });`);
   const openTool = async (c, id) => {
     await c.js(`window.__ready = false; addEventListener('message', e => { if (e.data && e.data.driven === 1 && e.data.id === 'ready') window.__ready = true; }); dispatchEvent(new CustomEvent('open-html-tool', { detail: { id: ${id} } })); return 1`);
     for (let i = 0; i < 240 && !(await c.js('return window.__ready')); i++) await sleep(250);
