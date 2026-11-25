@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Transfection Batch Calculator</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+:root {
+  --bg: #eef1f6;
+  --surface: #ffffff;
+  --surface2: #f5f7fa;
+  --border: #dde2ea;
+  --fg: #1a1d23;
+  --fg2: #4a5568;
+  --fg3: #8896a8;
+  --accent: #2563eb;
+  --accent-bg: #eff6ff;
+  --accent2: #0891b2;   /* L3K teal */
+  --accent2-bg: #ecfeff;
+  --radius: 10px;
+  --shadow: 0 2px 8px rgba(0,0,0,0.08);
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.07);
+  --font: 'Inter', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', 'Courier New', monospace;
+  --panel-w: 340px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d0f14; --surface: #161921; --surface2: #1c1f29;
+    --border: #2a2e3d; --fg: #e4e7ef; --fg2: #8d95a8; --fg3: #525c6e;
+    --accent: #5b9cf6; --accent-bg: #1a2540;
+    --accent2: #22d3ee; --accent2-bg: #083344;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d0f14; --surface: #161921; --surface2: #1c1f29;
+  --border: #2a2e3d; --fg: #e4e7ef; --fg2: #8d95a8; --fg3: #525c6e;
+  --accent: #5b9cf6; --accent-bg: #1a2540;
+  --accent2: #22d3ee; --accent2-bg: #083344;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { font-family: var(--font); font-size: 14px; background: var(--bg); color: var(--fg); line-height: 1.5; }
+
+#app { display: flex; flex-direction: column; min-height: 100%; }
+
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 20px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  position: sticky; top: 0; z-index: 100;
+  box-shadow: var(--shadow-sm);
+}
+.hdr-title-wrap { display: flex; flex-direction: column; }
+header h1 { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
+header .hdr-sub { font-size: 11px; color: var(--fg3); }
+.proto-tabs {
+  display: flex; gap: 3px; background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 3px;
+}
+.proto-tabs button {
+  padding: 5px 13px; border: none; background: none; border-radius: 6px; cursor: pointer;
+  font-size: 12px; font-weight: 600; color: var(--fg2); font-family: var(--font); transition: all 0.15s;
+}
+.proto-tabs button.active-jopt { background: var(--accent); color: #fff; box-shadow: var(--shadow-sm); }
+.proto-tabs button.active-l3k  { background: var(--accent2); color: #fff; box-shadow: var(--shadow-sm); }
+.mode-tabs { display: flex; gap: 4px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 3px; margin-left: auto; }
+.mode-tabs button {
+  padding: 5px 14px; border: none; background: none; border-radius: 6px; cursor: pointer;
+  font-size: 13px; font-weight: 500; color: var(--fg2); font-family: var(--font); transition: all 0.15s;
+}
+.mode-tabs button.active { background: var(--accent); color: #fff; box-shadow: var(--shadow-sm); }
+.proto-l3k .mode-tabs button.active { background: var(--accent2); }
+
+.workspace { display: flex; flex: 1; overflow: hidden; }
+
+.conditions-panel {
+  width: var(--panel-w); min-width: var(--panel-w);
+  background: var(--surface); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow-y: auto;
+}
+.panel-header {
+  padding: 14px 16px 10px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+  position: sticky; top: 0; background: var(--surface); z-index: 10;
+}
+.panel-header h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg3); flex: 1; }
+.btn-icon { width: 28px; height: 28px; border: none; background: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--fg2); font-size: 16px; transition: background 0.15s; }
+.btn-icon:hover { background: var(--surface2); }
+.btn-add {
+  display: flex; align-items: center; gap: 6px; margin: 10px 16px;
+  padding: 8px 12px; border: 1.5px dashed var(--border); border-radius: 8px;
+  background: none; color: var(--fg3); font-family: var(--font); font-size: 13px;
+  cursor: pointer; width: calc(100% - 32px); transition: all 0.15s;
+}
+.btn-add:hover { border-color: var(--accent); color: var(--accent); }
+.proto-l3k .btn-add:hover { border-color: var(--accent2); color: var(--accent2); }
+
+.cond-card {
+  margin: 0 10px 8px; border: 1.5px solid var(--border); border-radius: var(--radius);
+  background: var(--surface2); overflow: hidden; transition: box-shadow 0.15s; cursor: pointer;
+}
+.cond-card.active { border-color: var(--card-color, var(--accent)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--card-color, var(--accent)) 20%, transparent); }
+.cond-header { display: flex; align-items: center; gap: 8px; padding: 9px 10px; }
+.cond-swatch { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+.cond-name { flex: 1; border: none; background: none; font-family: var(--font); font-size: 13px; font-weight: 600; color: var(--fg); outline: none; min-width: 0; }
+.cond-name:focus { border-bottom: 1.5px solid var(--accent); }
+.cond-count { font-size: 11px; color: var(--fg3); white-space: nowrap; }
+.cond-toggle { font-size: 11px; color: var(--fg3); border: none; background: none; cursor: pointer; padding: 2px 4px; transition: transform 0.15s; }
+.cond-body { padding: 0 10px 10px; display: none; }
+.cond-card.expanded .cond-body { display: block; }
+.cond-card.expanded .cond-toggle { transform: rotate(180deg); }
+.cond-del { font-size: 11px; color: var(--fg3); text-decoration: none; border: none; background: none; cursor: pointer; display: block; text-align: right; margin-top: 4px; }
+.cond-del:hover { color: #dc2626; }
+.cond-notes { width: 100%; padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); font-family: var(--font); font-size: 11px; resize: vertical; min-height: 44px; outline: none; margin-top: 4px; }
+.cond-notes:focus { border-color: var(--accent); }
+.exp-notes-global { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--fg); font-family: var(--font); font-size: 12px; resize: vertical; min-height: 56px; outline: none; margin-bottom: 10px; }
+.exp-notes-global:focus { border-color: var(--accent); }
+.master-tube-a thead tr th { background: var(--accent2-bg); color: var(--accent2); }
+.master-tube-a { border: 1.5px solid var(--accent2); border-radius: 8px; overflow: hidden; }
+.master-hint { font-size: 11px; color: var(--accent2); font-weight: 600; text-align: center; padding: 4px 0 8px; letter-spacing: .02em; }
+
+.vessel-hint { font-size: 10px; color: var(--fg3); margin: 2px 0 6px 66px; line-height: 1.4; }
+
+.field-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.field-row label { font-size: 11px; color: var(--fg3); min-width: 60px; }
+.field-row select, .field-row input[type=number], .field-row input[type=text] {
+  flex: 1; padding: 4px 7px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--fg); font-family: var(--font); font-size: 12px; outline: none;
+}
+.field-row select:focus, .field-row input:focus { border-color: var(--accent); }
+
+.plasmid-table { width: 100%; border-collapse: collapse; margin: 6px 0 4px; }
+.plasmid-table th { font-size: 10px; font-weight: 600; color: var(--fg3); text-align: left; padding: 2px 4px; }
+.plasmid-table td { padding: 2px 3px; }
+.plasmid-table input {
+  width: 100%; padding: 3px 5px; border: 1px solid var(--border); border-radius: 5px;
+  background: var(--surface); color: var(--fg); font-family: var(--font); font-size: 11px; outline: none;
+}
+.plasmid-table input:focus { border-color: var(--accent); }
+.plasmid-table input[type=number] { font-family: var(--mono); }
+.stock-btn { background: none; border: 1px solid var(--accent2); color: var(--accent2); border-radius: 4px; font-size: 10px; padding: 1px 5px; cursor: pointer; white-space: nowrap; font-family: var(--font); flex-shrink: 0; }
+.stock-btn:hover { background: var(--accent2-bg); }
+.pct-sum { font-size: 10px; text-align: right; margin-top: 3px; }
+.pct-sum.ok { color: #16a34a; }
+.pct-sum.bad { color: #dc2626; }
+
+.main-content { flex: 1; display: flex; flex-direction: column; overflow: auto; padding: 20px; gap: 20px; }
+
+.plate-section, .list-section, .results-section {
+  background: var(--surface); border-radius: var(--radius); border: 1px solid var(--border); padding: 16px;
+}
+.section-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg3); margin-bottom: 12px; }
+
+.plate-controls { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.format-selector { display: flex; gap: 4px; }
+.format-selector button {
+  padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: none;
+  font-size: 12px; font-family: var(--font); color: var(--fg2); cursor: pointer; transition: all 0.15s;
+}
+.format-selector button.active { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+.proto-l3k .format-selector button.active { border-color: var(--accent2); background: var(--accent2-bg); color: var(--accent2); }
+.plate-hint { font-size: 12px; color: var(--fg3); }
+.btn-clear { padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--fg3); font-size: 12px; font-family: var(--font); cursor: pointer; margin-left: auto; }
+.btn-clear:hover { color: #dc2626; border-color: #dc2626; }
+
+.plate-wrapper { overflow-x: auto; }
+.plate-grid { display: inline-grid; gap: 0; user-select: none; }
+.plate-grid .well-label { font-size: 10px; color: var(--fg3); display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.plate-grid .well {
+  border-radius: 50%; cursor: pointer; border: 2px solid var(--border); background: var(--surface2);
+  display: flex; align-items: center; justify-content: center; transition: transform 0.08s;
+  font-size: 9px; font-weight: 700; color: rgba(255,255,255,0.9); overflow: hidden;
+}
+.plate-grid .well:hover { transform: scale(1.12); z-index: 2; }
+.plate-grid .well.filled { border-color: transparent; }
+
+.list-table { width: 100%; border-collapse: collapse; }
+.list-table th { font-size: 11px; font-weight: 600; color: var(--fg3); text-align: left; padding: 6px 8px; border-bottom: 2px solid var(--border); white-space: nowrap; }
+.list-table td { padding: 5px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.list-table td input, .list-table td select {
+  width: 100%; padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+  background: var(--surface2); color: var(--fg); font-family: var(--font); font-size: 12px; outline: none; min-width: 60px;
+}
+.list-table td input:focus, .list-table td select:focus { border-color: var(--accent); }
+.list-table td input[type=number] { font-family: var(--mono); }
+.plasmid-cell { display: flex; flex-direction: column; gap: 3px; }
+.plasmid-row-mini { display: flex; gap: 3px; align-items: center; }
+.plasmid-row-mini input { min-width: 40px !important; }
+.plasmid-row-mini span { font-size: 10px; color: var(--fg3); white-space: nowrap; }
+.cond-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+.results-empty { text-align: center; padding: 32px; color: var(--fg3); font-size: 13px; }
+.results-table-wrap { overflow-x: auto; }
+.results-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.results-table th { font-size: 11px; font-weight: 600; color: var(--fg3); text-align: right; padding: 6px 10px; border-bottom: 2px solid var(--border); white-space: nowrap; }
+.results-table th:first-child { text-align: left; }
+.results-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: right; font-family: var(--mono); font-size: 12px; vertical-align: middle; }
+.results-table td:first-child { text-align: left; font-family: var(--font); }
+.results-table tr:last-child td { border-bottom: none; }
+.results-table .cond-label { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; }
+.results-table .vessel-tag { font-size: 10px; font-weight: 400; color: var(--fg3); font-family: var(--font); }
+.results-table .separator td { padding-top: 12px; }
+.total-row { font-weight: 600; background: var(--surface2); }
+.excess-note { font-size: 10px; color: var(--fg3); font-weight: 400; }
+.warn { color: #f59e0b; }
+.sub-label { color: var(--fg2); font-family: var(--font); font-size: 12px; font-weight: 400; }
+
+/* L3K results tube headers */
+.tube-header td {
+  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em;
+  color: var(--accent2); font-family: var(--font); padding-top: 10px; padding-bottom: 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent2) 30%, transparent);
+}
+.ref-row td { font-size: 11px; color: var(--fg3); font-family: var(--font); padding: 4px 10px; border-bottom: 1px dashed var(--border); }
+
+.btn-copy { display: flex; align-items: center; gap: 6px; margin: 12px 0 0 auto; width: fit-content; padding: 7px 14px; border: 1px solid var(--border); border-radius: 7px; background: none; color: var(--fg2); font-family: var(--font); font-size: 12px; cursor: pointer; transition: all 0.15s; }
+.btn-copy:hover { border-color: var(--accent); color: var(--accent); }
+
+.info-bar { font-size: 11px; color: var(--fg3); padding: 8px 0; display: flex; gap: 16px; flex-wrap: wrap; }
+.info-bar span::before { content: '• '; }
+
+/* ── Export modal ── */
+.export-overlay {
+  display: none; position: fixed; inset: 0; z-index: 500;
+  background: rgba(0,0,0,0.55); align-items: flex-start; justify-content: center;
+  overflow-y: auto; padding: 24px 16px;
+}
+.export-overlay.open { display: flex; }
+.export-paper {
+  background: #ffffff; color: #111; border-radius: 10px;
+  padding: 36px 40px 28px; max-width: 740px; width: 100%;
+  box-shadow: 0 12px 48px rgba(0,0,0,0.35);
+  font-family: Arial, Helvetica, sans-serif; font-size: 12.5px; line-height: 1.5;
+  margin: auto;
+}
+.export-toolbar {
+  display: flex; gap: 8px; margin-bottom: 24px; align-items: center; flex-wrap: wrap;
+}
+.export-toolbar .btn-exp {
+  padding: 7px 14px; border-radius: 7px; border: 1px solid #ccc;
+  background: #f5f5f5; font-size: 12px; cursor: pointer; font-family: Arial, sans-serif;
+}
+.export-toolbar .btn-exp.primary { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: 600; }
+.export-toolbar .hint { font-size: 11px; color: #666; margin-left: 4px; }
+.export-paper h2 { font-size: 16px; font-weight: 700; margin-bottom: 2px; }
+.export-paper .exp-sub { font-size: 11px; color: #666; margin-bottom: 18px; }
+.export-paper .exp-cond { margin-bottom: 22px; page-break-inside: avoid; }
+.export-paper .exp-cond-title {
+  font-size: 13px; font-weight: 700; border-bottom: 2px solid #2563eb;
+  padding-bottom: 4px; margin-bottom: 10px; display: flex; align-items: center; gap: 8px;
+}
+.export-paper .exp-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.export-paper .exp-vessel { font-size: 11px; font-weight: 400; color: #555; }
+.export-paper table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.export-paper th { text-align: left; padding: 5px 8px; border-bottom: 1px solid #ccc; font-size: 11px; color: #444; background: #f8f8f8; }
+.export-paper th:not(:first-child) { text-align: right; }
+.export-paper td { padding: 4px 8px; border-bottom: 1px solid #eee; }
+.export-paper td:not(:first-child) { text-align: right; font-family: 'Courier New', monospace; }
+.export-paper .exp-section-row td { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #0891b2; padding-top: 8px; border-bottom: 1px solid #b2e7f5; background: #f0fbff; }
+.export-paper .exp-total-row td { font-weight: 700; background: #f3f4f6; }
+.export-paper .exp-ref { font-size: 10px; color: #666; font-style: italic; padding: 4px 8px; border-bottom: 1px dashed #ddd; }
+.export-paper .exp-footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid #ddd; font-size: 10px; color: #888; display: flex; justify-content: space-between; }
+.export-paper .exp-notes-box { margin: 12px 0 20px; padding: 10px 14px; background: #fefce8; border-left: 3px solid #fbbf24; border-radius: 0 6px 6px 0; font-size: 11.5px; color: #374151; line-height: 1.6; }
+.export-paper .exp-notes-label { display: block; font-weight: 700; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #92400e; margin-bottom: 4px; }
+.export-paper .exp-cond-notes { margin: 6px 0 0; padding: 7px 10px; background: #fafafa; border-left: 2px solid #d1d5db; border-radius: 0 5px 5px 0; font-size: 11px; color: #555; line-height: 1.55; }
+@media print {
+  body > #app { display: none !important; }
+  .export-overlay { display: flex !important; position: static !important; background: none !important; padding: 0 !important; overflow: visible !important; }
+  .export-paper { box-shadow: none !important; border-radius: 0 !important; max-width: none !important; padding: 12px !important; }
+  .export-toolbar { display: none !important; }
+  .export-paper .exp-cond { page-break-inside: avoid; }
+}
+@media (max-width: 700px) {
+  .workspace { flex-direction: column; }
+  .conditions-panel { width: 100%; min-width: 0; border-right: none; border-bottom: 1px solid var(--border); max-height: 280px; }
+  .main-content { padding: 14px; }
+  header h1 { font-size: 13px; }
+  .mode-tabs { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="hdr-title-wrap">
+      <h1 id="hdr-title">jetOPTIMUS® Batch Calculator</h1>
+      <span class="hdr-sub" id="hdr-sub">Sartorius · Short Protocol</span>
+    </div>
+    <div class="proto-tabs">
+      <button id="tab-jopt" class="active-jopt" onclick="setProtocol('jetOPTIMUS')">jetOPTIMUS®</button>
+      <button id="tab-l3k" onclick="setProtocol('lipofectamine3000')">Lipofectamine 3000</button>
+    </div>
+    <div class="mode-tabs">
+      <button class="active" id="tab-plate" onclick="setMode('plate')">🧫 Plate Map</button>
+      <button id="tab-list" onclick="setMode('list')">📋 List</button>
+    </div>
+  </header>
+
+  <div class="workspace" id="workspace">
+    <aside class="conditions-panel" id="conditions-panel">
+      <div class="panel-header">
+        <h2>Conditions</h2>
+        <div style="display:flex;gap:4px;align-items:center">
+          <button class="btn-icon" title="Save plan as JSON" onclick="savePlan()" style="font-size:14px">💾</button>
+          <button class="btn-icon" title="Load saved plan" onclick="document.getElementById('load-plan-input').click()" style="font-size:14px">📂</button>
+          <button class="btn-icon" title="Reset all" onclick="resetAll()">↺</button>
+        </div>
+      </div>
+      <input type="file" id="load-plan-input" accept=".json" style="display:none" onchange="loadPlan(event)">
+      <div id="conditions-list"></div>
+      <button class="btn-add" onclick="addCondition()">＋ Add condition</button>
+    </aside>
+
+    <div class="main-content">
+      <div id="plate-section" class="plate-section">
+        <div class="section-title">Well Plate Map</div>
+        <div class="plate-controls">
+          <div class="format-selector" id="format-selector"></div>
+          <span class="plate-hint" id="plate-hint"></span>
+          <button class="btn-clear" onclick="clearAllWells()">Clear plate</button>
+        </div>
+        <div class="plate-wrapper">
+          <div class="plate-grid" id="plate-grid"></div>
+        </div>
+        <div class="info-bar">
+          <span>Click a condition to select it, then click/drag wells to assign</span>
+          <span>Click empty well to paint · click filled well to erase</span>
+        </div>
+      </div>
+
+      <div id="list-section" class="list-section" hidden>
+        <div class="section-title">Condition List</div>
+        <div style="overflow-x:auto">
+          <table class="list-table" id="list-table"></table>
+        </div>
+        <div class="info-bar">
+          <span>Edit number of wells directly in the table</span>
+          <span>Results auto-update below</span>
+        </div>
+      </div>
+
+      <div class="results-section">
+        <div class="section-title" id="results-title">Prep Summary <span class="excess-note">(volumes include 10% excess)</span></div>
+        <div class="results-table-wrap">
+          <div id="results-container"><div class="results-empty">Add conditions and assign wells to see prep volumes.</div></div>
+        </div>
+        <div style="margin-top:16px">
+  <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--fg3);margin-bottom:5px">📝 Experiment notes</div>
+  <textarea id="exp-notes-global" class="exp-notes-global" placeholder="Cell line · passage · seeding date · transfection date · any observations…"></textarea>
+</div>
+        <div style="display:flex;gap:8px;margin-top:4px;justify-content:flex-end">
+  <button class="btn-copy" style="margin:0" onclick="copyResults()">⧉ Copy table</button>
+  <button class="btn-copy" style="margin:0" onclick="showExport()">📄 Export / Print</button>
+  <button class="btn-copy" style="margin:0" onclick="updateStockVolumes()" title="Subtract used volumes from inventory stock">📤 Update stock</button>
+</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Export modal -->
+<div class="export-overlay" id="export-overlay" onclick="if(event.target===this)closeExport()">
+  <div class="export-paper" id="export-paper">
+    <div class="export-toolbar">
+      <button class="btn-exp" onclick="copyExport()">⧉ Copy text</button>
+      <button class="btn-exp" onclick="closeExport()">✕ Close</button>
+      <span class="hint" style="background:#fef9c3;border:1px solid #fde68a;border-radius:5px;padding:5px 10px;color:#92400e;font-weight:600">⌘P (Mac) · Ctrl+P (Win) → Save as PDF → attach to eLAB</span>
+    </div>
+    <div id="export-body"></div>
+  </div>
+</div>
+
+<script>
+// ─── jetOPTIMUS vessel data ────────────────────────────────────────────────
+const VESSELS = {
+  '96-well plate':       {W: 12.5,  X: 0.13},
+  '24-well plate':       {W: 50,    X: 0.5},
+  '12-well plate':       {W: 100,   X: 1.0},
+  '6-well / 35 mm':     {W: 200,   X: 2.0},
+  '60 mm dish / T25':    {W: 500,   X: 4.0},
+  '100 mm dish / T75':   {W: 1000,  X: 10.0},
+};
+
+// ─── Lipofectamine 3000 vessel data ───────────────────────────────────────
+// Based on Davide lab protocol (96/48/12-well) + Thermo Fisher official (6-well)
+// L3K = Lipofectamine 3000 (µL/well), P3K = P3000 Reagent (µL/well)
+// optA/optB = Opti-MEM per tube (µL/well), media = antibiotic-free GM (µL/well)
+const L3K_VESSELS = {
+  '96-well plate':       {X: 0.20, L3K: 0.30, P3K: 0.40, optA: 5,   optB: 5,   media: 100,   cells: '0.05 M'},
+  '48-well plate':       {X: 0.50, L3K: 1.50, P3K: 1.00, optA: 25,  optB: 25,  media: 500,   cells: '0.20 M'},
+  '24-well plate':       {X: 0.50, L3K: 1.50, P3K: 1.00, optA: 25,  optB: 25,  media: 500,   cells: '0.10 M'},
+  '12-well plate':       {X: 2.00, L3K: 6.00, P3K: 4.00, optA: 100, optB: 100, media: 2000,  cells: '0.80 M'},
+  '6-well / 35 mm':     {X: 2.50, L3K: 7.50, P3K: 5.00, optA: 125, optB: 125, media: 2500,  cells: '0.25–1 M'},
+  '60 mm dish / T25':    {X: 5.00, L3K: 15.0, P3K: 10.0, optA: 250, optB: 250, media: 5000,  cells: '~2 M'},
+  '100 mm dish / T75':   {X: 10.0, L3K: 30.0, P3K: 20.0, optA: 500, optB: 500, media: 10000, cells: '~8 M'},
+};
+
+const VESSEL_KEYS_JOPT = Object.keys(VESSELS);
+const VESSEL_KEYS_L3K  = Object.keys(L3K_VESSELS);
+
+const PLATE_FORMATS = {
+  6:  {rows: 2, cols: 3,  wellPx: 60, gap: 6},
+  12: {rows: 3, cols: 4,  wellPx: 50, gap: 5},
+  24: {rows: 4, cols: 6,  wellPx: 44, gap: 5},
+  96: {rows: 8, cols: 12, wellPx: 28, gap: 3},
+};
+const ROW_LABELS = 'ABCDEFGH';
+const COLORS = ['#e74c3c','#3b82f6','#16a34a','#f59e0b','#8b5cf6','#06b6d4','#f97316','#db2777'];
+
+let state = {
+  protocol: 'jetOPTIMUS',
+  mode: 'plate',
+  plateFormat: 24,
+  conditions: [],
+  wells: {},
+  listWells: {},
+  activeCondId: null,
+  nextId: 0,
+  painting: false,
+  paintErase: false,
+};
+let _pendingPlasmidSlot = null; // {condId, plasmidIndex} — set when inventory picker is open
+let _pendingDeductions  = null; // array of volume deductions waiting for inv-ready signal
+
+function vesselKeys() {
+  return state.protocol === 'jetOPTIMUS' ? VESSEL_KEYS_JOPT : VESSEL_KEYS_L3K;
+}
+function defaultVessel() {
+  return state.protocol === 'jetOPTIMUS' ? '6-well / 35 mm' : '6-well / 35 mm';
+}
+
+// ─── Protocol switch ───────────────────────────────────────────────────────
+function setProtocol(proto) {
+  state.protocol = proto;
+  const jopt = proto === 'jetOPTIMUS';
+  document.getElementById('tab-jopt').className = jopt ? 'active-jopt' : '';
+  document.getElementById('tab-l3k').className  = jopt ? '' : 'active-l3k';
+  document.getElementById('hdr-title').textContent = jopt
+    ? 'jetOPTIMUS® Batch Calculator' : 'Lipofectamine 3000 Batch Calculator';
+  document.getElementById('hdr-sub').textContent = jopt
+    ? 'Sartorius · Short Protocol' : 'Thermo Fisher · Davide Lab Protocol';
+  document.getElementById('workspace').className = jopt ? 'workspace' : 'workspace proto-l3k';
+  // Keep conditions but validate vessel — migrate to closest vessel if needed
+  const vkeys = vesselKeys();
+  state.conditions.forEach(c => {
+    if (!vkeys.includes(c.vessel)) c.vessel = defaultVessel();
+  });
+  renderAll();
+}
+
+// ─── Save / Load plan ─────────────────────────────────────────────────────
+function savePlan() {
+  const expNotes = document.getElementById('exp-notes-global')?.value || '';
+  const plan = {
+    _type: 'transfection-plan',
+    _version: 1,
+    savedAt: new Date().toISOString(),
+    protocol: state.protocol,
+    mode: state.mode,
+    plateFormat: state.plateFormat,
+    expNotes,
+    conditions: state.conditions.map(c => ({
+      id: c.id, name: c.name, color: c.color, vessel: c.vessel,
+      ratio: c.ratio, notes: c.notes || '',
+      plasmids: c.plasmids.map(p => ({
+        name: p.name,
+        conc: p.conc,   // may be blank — that's fine
+        pct: p.pct,
+        _invRow: p._invRow || null, _invBox: p._invBox || '', _invSheet: p._invSheet || '', _invUrl: p._invUrl || ''
+      }))
+    })),
+    wells: state.wells,
+    listWells: state.listWells,
+    nextId: state.nextId,
+  };
+  const slug = plan.conditions.map(c => c.name).join('_').replace(/[^a-z0-9_\-]/gi,'').slice(0,40) || 'plan';
+  const date = new Date().toISOString().slice(0,10);
+  const fname = `transfection_${slug}_${date}.json`;
+  const blob = new Blob([JSON.stringify(plan, null, 2)], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = fname;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function loadPlan(evt) {
+  const file = evt.target.files[0];
+  if (!file) return;
+  evt.target.value = '';   // reset so same file can be re-loaded
+  const reader = new FileReader();
+  reader.onload = e => {
+    let plan;
+    try { plan = JSON.parse(e.target.result); } catch { alert('Invalid JSON file.'); return; }
+    if (plan._type !== 'transfection-plan') { alert('Not a transfection plan file.'); return; }
+    // Restore state
+    state.protocol   = plan.protocol   || 'jetOPTIMUS';
+    state.mode       = plan.mode       || 'plate';
+    state.plateFormat= plan.plateFormat|| 24;
+    state.conditions = (plan.conditions || []).map(c => ({
+      id: c.id, name: c.name, color: c.color, vessel: c.vessel,
+      ratio: c.ratio ?? 2, notes: c.notes || '',
+      plasmids: (c.plasmids || []).map(p => ({name:p.name||'', conc:p.conc||'', pct:p.pct||0, _invRow:p._invRow||null, _invBox:p._invBox||'', _invSheet:p._invSheet||'', _invUrl:p._invUrl||''}))
+    }));
+    state.wells      = plan.wells      || {};
+    state.listWells  = plan.listWells  || {};
+    state.nextId     = plan.nextId     || state.conditions.length;
+    state.activeCondId = state.conditions.length ? state.conditions[0].id : null;
+    state.painting   = false;
+    state.paintErase = false;
+    // Restore protocol tabs / header
+    setProtocol(state.protocol);   // also calls renderAll
+    // Restore experiment notes textarea
+    const gn = document.getElementById('exp-notes-global');
+    if (gn) gn.value = plan.expNotes || '';
+    // Toast
+    showToast(`Plan loaded: ${state.conditions.length} condition${state.conditions.length!==1?'s':''}`);
+  };
+  reader.readAsText(file);
+}
+
+function showToast(msg) {
+  let t = document.getElementById('plan-toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'plan-toast';
+    t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1e293b;color:#f1f5f9;padding:10px 20px;border-radius:10px;font-size:13px;font-weight:500;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,0.3);pointer-events:none;transition:opacity 0.3s';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.style.opacity = '1';
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.style.opacity = '0', 2500);
+}
+
+// ─── Condition management ─────────────────────────────────────────────────
+function init() {
+  addCondition('GFP plasmid', 0, defaultVessel());
+  addCondition('Empty vector', 1, defaultVessel());
+  renderAll();
+}
+
+function addCondition(name, colorIdx, vessel) {
+  const id = state.nextId++;
+  const cIdx = colorIdx !== undefined ? colorIdx : state.conditions.length % COLORS.length;
+  state.conditions.push({
+    id,
+    name: name || `Condition ${state.conditions.length + 1}`,
+    color: COLORS[cIdx % COLORS.length],
+    vessel: vessel || defaultVessel(),
+    ratio: 1,
+    notes: '',
+    plasmids: [
+      {name: '', conc: '', pct: 100},
+      {name: '', conc: '', pct: 0},
+      {name: '', conc: '', pct: 0},
+    ],
+  });
+  if (state.activeCondId === null) state.activeCondId = id;
+  state.listWells[id] = 3;
+  renderAll();
+}
+
+// more plasmids per condition, each with its own name, stock concentration and amount (%); the calculation, the totals and what is sent to eLabFTW use them all
+function addPlasmid(condId) {
+  const cond = getCond(condId);
+  if (!cond || cond.plasmids.length >= 12) return;
+  cond.plasmids.push({name: '', conc: '', pct: 0});
+  renderAll();
+}
+function removePlasmid(condId, index) {
+  const cond = getCond(condId);
+  if (!cond || cond.plasmids.length <= 1 || index < 0 || index >= cond.plasmids.length) return;
+  cond.plasmids.splice(index, 1);
+  renderAll();
+}
+
+function removeCondition(id) {
+  state.conditions = state.conditions.filter(c => c.id !== id);
+  for (const k of Object.keys(state.wells)) {
+    if (state.wells[k] === id) delete state.wells[k];
+  }
+  delete state.listWells[id];
+  if (state.activeCondId === id) {
+    state.activeCondId = state.conditions.length ? state.conditions[0].id : null;
+  }
+  renderAll();
+}
+
+function getCond(id) { return state.conditions.find(c => c.id === id); }
+
+function setActiveCond(id) {
+  state.activeCondId = id;
+  renderConditions();
+  renderPlate();
+}
+
+// ─── Mode switch ───────────────────────────────────────────────────────────
+function setMode(mode) {
+  state.mode = mode;
+  document.getElementById('tab-plate').className = mode === 'plate' ? 'active' : '';
+  document.getElementById('tab-list').className  = mode === 'list'  ? 'active' : '';
+  document.getElementById('plate-section').hidden = mode !== 'plate';
+  document.getElementById('list-section').hidden  = mode !== 'list';
+  renderResults();
+}
+
+function getWellCount(cond) {
+  if (state.mode === 'plate') {
+    return Object.values(state.wells).filter(v => v === cond.id).length;
+  } else {
+    return parseInt(state.listWells[cond.id] || 0, 10) || 0;
+  }
+}
+
+// ─── Conditions panel render ───────────────────────────────────────────────
+function renderConditions() {
+  const el = document.getElementById('conditions-list');
+  el.innerHTML = '';
+  const isL3K = state.protocol === 'lipofectamine3000';
+  const vkeys = vesselKeys();
+
+  state.conditions.forEach(cond => {
+    const isActive = cond.id === state.activeCondId;
+    const wellCount = getWellCount(cond);
+    const div = document.createElement('div');
+    div.className = `cond-card${isActive ? ' active expanded' : ' expanded'}`;
+    div.style.setProperty('--card-color', cond.color);
+    const pctSum = cond.plasmids.reduce((s, p) => s + (parseFloat(p.pct) || 0), 0);
+    const pctOk = Math.abs(pctSum - 100) < 0.5;
+
+    // Vessel hint for L3K
+    let vesselHintHtml = '';
+    if (isL3K) {
+      const vd = L3K_VESSELS[cond.vessel];
+      if (vd) {
+        vesselHintHtml = `<div class="vessel-hint">${vd.X} µg DNA · L3K ${vd.L3K} µL · P3K ${vd.P3K} µL · ${vd.media/1000} mL media</div>`;
+      }
+    }
+
+    // Ratio field only for jetOPTIMUS
+    const ratioHtml = !isL3K ? `
+      <div class="field-row">
+        <label>DNA:Reagent</label>
+        <input type="number" min="0.5" max="15" step="0.5" value="${cond.ratio}"
+          style="max-width:60px" onchange="getCond(${cond.id}).ratio=parseFloat(this.value)||1;renderResults()">
+        <span style="font-size:12px;color:var(--fg3)">× reagent</span>
+      </div>` : '';
+
+    div.innerHTML = `
+      <div class="cond-header" onclick="setActiveCond(${cond.id})">
+        <span class="cond-swatch" style="background:${cond.color}"></span>
+        <input class="cond-name" type="text" value="${esc(cond.name)}"
+          onclick="event.stopPropagation()"
+          onchange="getCond(${cond.id}).name=this.value;renderAll()">
+        <span class="cond-count">${wellCount} well${wellCount!==1?'s':''}</span>
+        <button class="cond-toggle" onclick="this.closest('.cond-card').classList.toggle('expanded');event.stopPropagation()">▾</button>
+      </div>
+      <div class="cond-body">
+        <div class="field-row">
+          <label>Vessel</label>
+          <select onchange="getCond(${cond.id}).vessel=this.value;renderAll()">
+            ${vkeys.map(v => `<option${v===cond.vessel?' selected':''}>${esc(v)}</option>`).join('')}
+          </select>
+        </div>
+        ${vesselHintHtml}
+        ${ratioHtml}
+        <table class="plasmid-table">
+          <tr><th>Plasmid</th><th>Name</th><th>ng/µL</th><th>%</th><th></th></tr>
+          ${cond.plasmids.map((p, i) => `
+          <tr>
+            <td style="color:var(--fg3);font-size:11px;white-space:nowrap">P${i+1}</td>
+            <td><div style="display:flex;gap:3px;align-items:center"><input type="text" value="${esc(p.name)}" placeholder="optional"
+              onchange="getCond(${cond.id}).plasmids[${i}].name=this.value;renderResults()"><button class="stock-btn" onclick="openInventoryPicker(${cond.id},${i})" title="Import from stock inventory">📦</button></div></td>
+            <td><input type="number" min="0" value="${p.conc}" placeholder="—"
+              onchange="getCond(${cond.id}).plasmids[${i}].conc=this.value;renderResults()"></td>
+            <td><input type="number" min="0" max="100" value="${p.pct}" placeholder="0"
+              onchange="getCond(${cond.id}).plasmids[${i}].pct=this.value;renderResults()"></td>
+            <td>${cond.plasmids.length > 1 ? `<button type="button" class="stock-btn plasmid-remove" title="Remove this plasmid" aria-label="Remove plasmid P${i+1}" onclick="removePlasmid(${cond.id},${i})">✕</button>` : ''}</td>
+          </tr>`).join('')}
+        </table>
+        <button type="button" class="stock-btn plasmid-add" style="margin:4px 0" onclick="addPlasmid(${cond.id})" title="Add a plasmid with its own amount (%)">＋ Add plasmid</button>
+        <div class="pct-sum ${pctOk?'ok':'bad'}">${pctOk?'✓':'⚠'} Sum: ${pctSum.toFixed(0)}%${pctOk?'':' (must = 100%)'}</div>
+        <div style="font-size:11px;color:var(--fg3);margin-top:8px;margin-bottom:2px">📝 Notes</div>
+        <textarea class="cond-notes" placeholder="Cell line, passage, seeding date, observations…" onchange="getCond(${cond.id}).notes=this.value">${esc(cond.notes||'')}</textarea>
+        <button class="cond-del" onclick="removeCondition(${cond.id})">✕ Remove</button>
+      </div>
+    `;
+    el.appendChild(div);
+  });
+}
+
+// ─── Plate render ──────────────────────────────────────────────────────────
+function renderPlate() {
+  const fsel = document.getElementById('format-selector');
+  fsel.innerHTML = Object.keys(PLATE_FORMATS).map(f =>
+    `<button class="${parseInt(f)===state.plateFormat?'active':''}" onclick="setPlateFormat(${f})">${f}-well</button>`
+  ).join('');
+  const fmt = PLATE_FORMATS[state.plateFormat];
+  const {rows, cols, wellPx, gap} = fmt;
+  const labelPx = 20;
+  const grid = document.getElementById('plate-grid');
+  grid.style.gridTemplateColumns = `${labelPx}px ` + `${wellPx}px `.repeat(cols);
+  grid.style.gridTemplateRows    = `${labelPx}px ` + `${wellPx}px `.repeat(rows);
+  grid.style.gap = gap + 'px';
+  grid.innerHTML = '';
+  grid.appendChild(document.createElement('div'));
+  for (let c = 0; c < cols; c++) {
+    const lbl = document.createElement('div'); lbl.className = 'well-label'; lbl.textContent = c + 1; grid.appendChild(lbl);
+  }
+  for (let r = 0; r < rows; r++) {
+    const rowLbl = document.createElement('div'); rowLbl.className = 'well-label'; rowLbl.textContent = ROW_LABELS[r]; grid.appendChild(rowLbl);
+    for (let c = 0; c < cols; c++) {
+      const key = ROW_LABELS[r] + (c + 1);
+      const condId = state.wells[key];
+      const cond = condId !== undefined ? getCond(condId) : null;
+      const well = document.createElement('div');
+      well.className = 'well' + (cond ? ' filled' : '');
+      well.dataset.key = key;
+      if (cond) well.style.background = cond.color;
+      well.addEventListener('mousedown', e => {
+        e.preventDefault();
+        state.painting = true;
+        state.paintErase = key in state.wells;
+        paintWell(key);
+      });
+      well.addEventListener('mouseenter', () => { if (state.painting) paintWell(key); });
+      grid.appendChild(well);
+    }
+  }
+  const activeCond = state.activeCondId !== null ? getCond(state.activeCondId) : null;
+  document.getElementById('plate-hint').textContent =
+    activeCond ? `Painting: ${activeCond.name}` : 'Select a condition to paint';
+}
+
+function paintWell(key) {
+  if (state.paintErase) { delete state.wells[key]; }
+  else if (state.activeCondId !== null) { state.wells[key] = state.activeCondId; }
+  const wellEl = document.querySelector(`[data-key="${key}"]`);
+  if (wellEl) {
+    const condId = state.wells[key];
+    const cond = condId !== undefined ? getCond(condId) : null;
+    wellEl.className = 'well' + (cond ? ' filled' : '');
+    wellEl.style.background = cond ? cond.color : '';
+  }
+  renderResults(); renderConditions();
+}
+
+document.addEventListener('mouseup', () => { state.painting = false; });
+
+function setPlateFormat(f) {
+  state.plateFormat = parseInt(f);
+  const fmt = PLATE_FORMATS[state.plateFormat];
+  for (const key of Object.keys(state.wells)) {
+    const r = ROW_LABELS.indexOf(key[0]);
+    const c = parseInt(key.slice(1)) - 1;
+    if (r >= fmt.rows || c >= fmt.cols) delete state.wells[key];
+  }
+  renderAll();
+}
+
+function clearAllWells() { state.wells = {}; renderAll(); }
+
+// ─── List table render ─────────────────────────────────────────────────────
+function renderListTable() {
+  const vkeys = vesselKeys();
+  const tbl = document.getElementById('list-table');
+  tbl.innerHTML = `
+    <thead><tr>
+      <th>Condition</th><th>Vessel</th><th style="min-width:55px">Wells</th>
+      ${Array.from({length: Math.max(3, ...state.conditions.map(c => c.plasmids.length))}, (_, i) => `<th>Plasmid ${i+1} — name / ng/µL / %</th>`).join('')}
+    </tr></thead>
+    <tbody>
+    ${state.conditions.map(cond => `
+    <tr>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span class="cond-dot" style="background:${cond.color}"></span>
+          <input type="text" value="${esc(cond.name)}" style="min-width:90px"
+            onchange="getCond(${cond.id}).name=this.value;renderAll()">
+        </div>
+      </td>
+      <td>
+        <select onchange="getCond(${cond.id}).vessel=this.value;renderAll()">
+          ${vkeys.map(v => `<option${v===cond.vessel?' selected':''}>${esc(v)}</option>`).join('')}
+        </select>
+      </td>
+      <td>
+        <input type="number" min="1" value="${state.listWells[cond.id]||1}" style="max-width:55px"
+          onchange="state.listWells[${cond.id}]=parseInt(this.value)||1;renderResults()">
+      </td>
+      ${cond.plasmids.map((p, i) => `
+      <td>
+        <div class="plasmid-cell">
+          <div class="plasmid-row-mini">
+            <input type="text" value="${esc(p.name)}" placeholder="name"
+              onchange="getCond(${cond.id}).plasmids[${i}].name=this.value;renderResults()">
+            <button class="stock-btn" onclick="openInventoryPicker(${cond.id},${i})" title="Import from stock inventory">📦</button>
+          </div>
+          <div class="plasmid-row-mini">
+            <input type="number" min="0" value="${p.conc}" placeholder="ng/µL"
+              onchange="getCond(${cond.id}).plasmids[${i}].conc=this.value;renderResults()">
+            <input type="number" min="0" max="100" value="${p.pct}" placeholder="%" style="max-width:44px"
+              onchange="getCond(${cond.id}).plasmids[${i}].pct=this.value;renderResults()">
+            <span>%</span>
+          </div>
+        </div>
+      </td>`).join('')}
+      ${'<td></td>'.repeat(Math.max(0, Math.max(3, ...state.conditions.map(c => c.plasmids.length)) - cond.plasmids.length))}
+    </tr>`).join('')}
+    </tbody>`;
+}
+
+// ─── Calculations ──────────────────────────────────────────────────────────
+function fmt1(v) { return (isNaN(v) || v === null) ? '—' : v.toFixed(1); }
+
+function calculateCondJopt(cond) {
+  const n = getWellCount(cond);
+  const v = VESSELS[cond.vessel] || {};
+  const W = v.W || 0, X = v.X || 0;
+  const ratio = parseFloat(cond.ratio) || 1;
+  const reagent = X * ratio;
+  const plasmids = cond.plasmids.map(p => {
+    const pct = parseFloat(p.pct) || 0;
+    if (pct <= 0) return null;
+    const dna_ug = X * (pct / 100);
+    const conc = parseFloat(p.conc) || 0;
+    const vol_ul = conc > 0 ? dna_ug * 1000 / conc : null;
+    return {name: p.name, pct, dna_ug, vol_ul, missingConc: conc <= 0, stockVol: parseFloat(p._stockVol)||0};
+  }).filter(Boolean);
+  const totalDnaVol = plasmids.reduce((s, p) => s + (p.vol_ul || 0), 0);
+  const totalPerWell = W + reagent + totalDnaVol;
+  const excess = 1.1;
+  return {
+    n, W, X, ratio, reagent, plasmids, totalDnaVol, totalPerWell, excess,
+    bufferTotal:   W * n * excess,
+    reagentTotal:  reagent * n * excess,
+    plasmidTotals: plasmids.map(p => ({...p, volTotal: p.vol_ul !== null ? p.vol_ul * n * excess : null})),
+    grandTotal:    totalPerWell * n * excess,
+  };
+}
+
+function calculateCondL3K(cond) {
+  const n = getWellCount(cond);
+  const v = L3K_VESSELS[cond.vessel] || {};
+  const X   = v.X   || 0;
+  const L3K = v.L3K || 0;
+  const P3K = v.P3K || 0;
+  const optA = v.optA || 0;
+  const optB = v.optB || 0;
+  const media = v.media || 0;
+  const cells = v.cells || '';
+
+  const plasmids = cond.plasmids.map(p => {
+    const pct = parseFloat(p.pct) || 0;
+    if (pct <= 0) return null;
+    const dna_ug = X * (pct / 100);
+    const conc = parseFloat(p.conc) || 0;
+    const vol_ul = conc > 0 ? dna_ug * 1000 / conc : null;
+    return {name: p.name, pct, dna_ug, vol_ul, missingConc: conc <= 0, stockVol: parseFloat(p._stockVol)||0};
+  }).filter(Boolean);
+
+  const totalDnaVol = plasmids.reduce((s, p) => s + (p.vol_ul || 0), 0);
+  const tubeA = L3K + optA;
+  const tubeB = P3K + optB + totalDnaVol;
+  const complex = tubeA + tubeB;
+  const excess = 1.1;
+
+  return {
+    n, X, L3K, P3K, optA, optB, media, cells, plasmids, totalDnaVol,
+    tubeA, tubeB, complex, excess,
+    L3K_tot:    L3K  * n * excess,
+    optA_tot:   optA * n * excess,
+    P3K_tot:    P3K  * n * excess,
+    optB_tot:   optB * n * excess,
+    plasmidTotals: plasmids.map(p => ({...p, volTotal: p.vol_ul !== null ? p.vol_ul * n * excess : null})),
+    complex_tot: complex * n * excess,
+  };
+}
+
+// ─── Results render ────────────────────────────────────────────────────────
+function renderResults() {
+  const container = document.getElementById('results-container');
+  const active = state.conditions.filter(c => getWellCount(c) > 0);
+  if (active.length === 0) {
+    container.innerHTML = '<div class="results-empty">Add conditions and assign wells to see prep volumes.</div>';
+    return;
+  }
+  if (state.protocol === 'jetOPTIMUS') renderResultsJopt(container, active);
+  else renderResultsL3K(container, active);
+}
+
+function renderResultsJopt(container, active) {
+  const rows = [];
+  rows.push(`<table class="results-table"><thead><tr>
+    <th>Condition / Component</th><th>Wells</th><th>Per well (µL)</th><th>Total + 10% excess (µL)</th>
+  </tr></thead><tbody>`);
+  active.forEach(cond => {
+    const r = calculateCondJopt(cond);
+    const pctSum = cond.plasmids.reduce((s, p) => s + (parseFloat(p.pct)||0), 0);
+    const pctWarn = Math.abs(pctSum - 100) > 0.5 ? ` <span class="warn">⚠ %≠100</span>` : '';
+    rows.push(`<tr class="separator"><td colspan="4" style="border-bottom:1px solid var(--border);padding-top:10px;padding-bottom:0"></td></tr>`);
+    rows.push(`<tr><td><div class="cond-label">
+      <span class="cond-dot" style="background:${cond.color}"></span>
+      ${esc(cond.name)}${pctWarn}
+      <span class="vessel-tag">· ${esc(cond.vessel)}</span>
+    </div></td><td style="text-align:right;font-family:var(--mono)">${r.n}</td><td></td><td></td></tr>`);
+    rows.push(`<tr><td class="sub-label" style="padding-left:20px">jetOPTIMUS® Buffer W</td><td></td><td>${fmt1(r.W)}</td><td>${fmt1(r.bufferTotal)}</td></tr>`);
+    rows.push(`<tr><td class="sub-label" style="padding-left:20px">jetOPTIMUS® Reagent Y (1:${r.ratio} ratio)</td><td></td><td>${fmt1(r.reagent)}</td><td>${fmt1(r.reagentTotal)}</td></tr>`);
+    r.plasmidTotals.forEach((p, i) => {
+      const label = p.name ? esc(p.name) : `Plasmid ${i+1}`;
+      const perWell = p.vol_ul !== null ? fmt1(p.vol_ul) : `<span class="warn">? (add ng/µL)</span>`;
+      const stockWarn = p.stockVol > 0 && p.volTotal !== null && p.volTotal > p.stockVol;
+      const warnTag = stockWarn
+        ? `<span title="Stock low: need ${fmt1(p.volTotal)} µL but only ${fmt1(p.stockVol)} µL remain" style="margin-left:4px;color:#f59e0b;font-size:11px;cursor:default">⚠️ low stock</span>`
+        : '';
+      const totalCell = p.volTotal !== null
+        ? `<span style="color:${stockWarn?'#f59e0b':'inherit'}">${fmt1(p.volTotal)}</span>${warnTag}`
+        : '—';
+      rows.push(`<tr><td class="sub-label" style="padding-left:20px">${label} (${p.pct}% · ${fmt1(p.dna_ug)} µg/well)</td><td></td><td>${perWell}</td><td>${totalCell}</td></tr>`);
+    });
+    rows.push(`<tr class="total-row"><td style="padding-left:12px">Σ Total mix per well</td><td></td><td>${fmt1(r.totalPerWell)}</td><td>${fmt1(r.grandTotal)}</td></tr>`);
+  });
+  rows.push('</tbody></table>');
+  container.innerHTML = rows.join('');
+}
+
+function renderResultsL3K(container, active) {
+  // ── Compute Master Tube A totals (sum across all conditions, one 10% excess) ──
+  const calcs = active.map(c => ({ cond: c, r: calculateCondL3K(c) }));
+  const masterL3K  = calcs.reduce((s, {r}) => s + r.L3K  * r.n, 0) * 1.1;
+  const masterOptA = calcs.reduce((s, {r}) => s + r.optA * r.n, 0) * 1.1;
+  const masterTubeA = masterL3K + masterOptA;
+  const multiCond = active.length > 1;
+
+  const rows = [];
+
+  // ── Master Tube A block (only shown when >1 condition) ──
+  if (multiCond) {
+    rows.push(`<table class="results-table master-tube-a"><thead><tr>
+      <th colspan="2" style="color:var(--accent2);letter-spacing:.04em">🧪 MASTER TUBE A — Lipofectamine 3000 mix (shared, make once)</th>
+      <th style="color:var(--accent2)">Total +10% (µL)</th>
+    </tr></thead><tbody>`);
+    rows.push(`<tr><td class="sub-label" style="padding-left:16px" colspan="2">Lipofectamine 3000</td><td>${fmt1(masterL3K)}</td></tr>`);
+    rows.push(`<tr><td class="sub-label" style="padding-left:16px" colspan="2">Opti-MEM</td><td>${fmt1(masterOptA)}</td></tr>`);
+    rows.push(`<tr class="total-row"><td colspan="2" style="padding-left:12px;font-weight:700">Tube A total</td><td>${fmt1(masterTubeA)}</td></tr>`);
+    rows.push(`</tbody></table>`);
+    rows.push(`<div class="master-hint">↓ Mix well · then aliquot into each condition's Tube B below</div>`);
+  }
+
+  // ── Per-condition table ──
+  rows.push(`<table class="results-table" style="margin-top:${multiCond?'4':'0'}px"><thead><tr>
+    <th>Condition / Component</th><th>Wells</th><th>Per well (µL)</th><th>Sub-total (µL)</th>
+  </tr></thead><tbody>`);
+
+  calcs.forEach(({ cond, r }) => {
+    const pctSum = cond.plasmids.reduce((s, p) => s + (parseFloat(p.pct)||0), 0);
+    const pctWarn = Math.abs(pctSum - 100) > 0.5 ? ` <span class="warn">⚠ %≠100</span>` : '';
+    const tubeAAliquot = r.tubeA * r.n;   // exact amount to take from Master Tube A (no extra excess)
+    const tubeBtot     = r.P3K_tot + r.optB_tot + r.plasmidTotals.reduce((s,p)=>(p.volTotal!==null?s+p.volTotal:s),0);
+
+    rows.push(`<tr class="separator"><td colspan="4" style="border-bottom:1px solid var(--border);padding-top:10px;padding-bottom:0"></td></tr>`);
+    // Condition header
+    rows.push(`<tr><td><div class="cond-label">
+      <span class="cond-dot" style="background:${cond.color}"></span>
+      ${esc(cond.name)}${pctWarn}
+      <span class="vessel-tag">· ${esc(cond.vessel)}</span>
+    </div></td><td style="text-align:right;font-family:var(--mono)">${r.n}</td><td></td><td></td></tr>`);
+    // Reference
+    rows.push(`<tr class="ref-row"><td colspan="4">
+      Reference: ${r.X} µg DNA/well · ${(r.media/1000).toFixed(1)} mL antibiotic-free media/well · ${r.cells} cells/well
+    </td></tr>`);
+
+    if (multiCond) {
+      // Just show the aliquot amount from Master Tube A
+      rows.push(`<tr class="tube-header"><td colspan="4">── Tube A aliquot (from Master Tube A above)</td></tr>`);
+      rows.push(`<tr><td class="sub-label" style="padding-left:20px;font-weight:600;color:var(--accent2)">Take from Master Tube A</td><td></td><td>${fmt1(r.tubeA)}</td><td style="color:var(--accent2);font-weight:600">${fmt1(tubeAAliquot)}</td></tr>`);
+    } else {
+      // Single condition — show full Tube A breakdown as before
+      rows.push(`<tr class="tube-header"><td colspan="4">── Tube A  (Lipofectamine 3000 mix)</td></tr>`);
+      rows.push(`<tr><td class="sub-label" style="padding-left:20px">Lipofectamine 3000</td><td></td><td>${fmt1(r.L3K)}</td><td>${fmt1(r.L3K_tot)}</td></tr>`);
+      rows.push(`<tr><td class="sub-label" style="padding-left:20px">Opti-MEM</td><td></td><td>${fmt1(r.optA)}</td><td>${fmt1(r.optA_tot)}</td></tr>`);
+      rows.push(`<tr><td class="sub-label" style="padding-left:20px;font-weight:600;color:var(--fg)">Tube A total</td><td></td><td>${fmt1(r.tubeA)}</td><td></td></tr>`);
+    }
+
+    // Tube B
+    rows.push(`<tr class="tube-header"><td colspan="4">── Tube B  (DNA + P3000 mix, +10% excess)</td></tr>`);
+    rows.push(`<tr><td class="sub-label" style="padding-left:20px">P3000 Reagent</td><td></td><td>${fmt1(r.P3K)}</td><td>${fmt1(r.P3K_tot)}</td></tr>`);
+    rows.push(`<tr><td class="sub-label" style="padding-left:20px">Opti-MEM</td><td></td><td>${fmt1(r.optB)}</td><td>${fmt1(r.optB_tot)}</td></tr>`);
+    r.plasmidTotals.forEach((p, i) => {
+      const label   = p.name ? esc(p.name) : `Plasmid ${i+1}`;
+      const perWell = p.vol_ul !== null ? fmt1(p.vol_ul) : `<span class="warn">? (add ng/µL)</span>`;
+      const stockWarn = p.stockVol > 0 && p.volTotal !== null && p.volTotal > p.stockVol;
+      const warnTag = stockWarn
+        ? `<span title="Stock low: need ${fmt1(p.volTotal)} µL but only ${fmt1(p.stockVol)} µL remain" style="margin-left:4px;color:#f59e0b;font-size:11px;cursor:default">⚠️ low stock</span>`
+        : '';
+      const totalCell = p.volTotal !== null
+        ? `<span style="color:${stockWarn?'#f59e0b':'inherit'}">${fmt1(p.volTotal)}</span>${warnTag}`
+        : '—';
+      rows.push(`<tr><td class="sub-label" style="padding-left:20px">${label} (${p.pct}% · ${fmt1(p.dna_ug)} µg/well)</td><td></td><td>${perWell}</td><td>${totalCell}</td></tr>`);
+    });
+    rows.push(`<tr><td class="sub-label" style="padding-left:20px;font-weight:600;color:var(--fg)">Tube B total</td><td></td><td>${fmt1(r.tubeB)}</td><td>${fmt1(tubeBtot)}</td></tr>`);
+    // Complex total
+    rows.push(`<tr class="total-row"><td style="padding-left:12px">Σ Complex per well (A + B)</td><td></td><td>${fmt1(r.complex)}</td><td>${fmt1(r.complex_tot)}</td></tr>`);
+  });
+
+  rows.push('</tbody></table>');
+  container.innerHTML = rows.join('');
+}
+
+// ─── Shared utilities ──────────────────────────────────────────────────────
+function renderAll() {
+  renderConditions();
+  if (state.mode === 'plate') renderPlate();
+  else renderListTable();
+  renderResults();
+}
+
+function esc(s) {
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function resetAll() {
+  if (!confirm('Reset all conditions and wells?')) return;
+  state = {...state, conditions:[], wells:{}, listWells:{}, activeCondId:null, nextId:0};
+  addCondition('GFP plasmid', 0, defaultVessel());
+  addCondition('Empty vector', 1, defaultVessel());
+}
+
+function copyResults() {
+  const tbl = document.querySelector('.results-table');
+  if (!tbl) return;
+  const rows = [];
+  tbl.querySelectorAll('tr').forEach(tr => {
+    const cells = [...tr.querySelectorAll('th,td')].map(td => td.innerText.trim());
+    if (cells.some(c => c)) rows.push(cells.join('\t'));
+  });
+  const text = rows.join('\n');
+  try {
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = document.querySelector('.btn-copy');
+      btn.textContent = '✓ Copied!';
+      setTimeout(() => btn.innerHTML = '⧉ Copy table', 1500);
+    });
+  } catch(e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta);
+  }
+}
+
+// ─── Export / Print ───────────────────────────────────────────────────────
+function showExport() {
+  const isL3K = state.protocol === 'lipofectamine3000';
+  const active = state.conditions.filter(c => getWellCount(c) > 0);
+  const now = new Date().toLocaleDateString('en-GB', {day:'2-digit',month:'short',year:'numeric'});
+  const protoLabel = isL3K ? 'Lipofectamine 3000 (Thermo Fisher / Davide Lab Protocol)' : 'jetOPTIMUS® (Sartorius Short Protocol)';
+
+  const globalNotes = (document.getElementById('exp-notes-global')?.value || '').trim();
+
+  let html = `
+    <h2>${isL3K ? 'Lipofectamine 3000' : 'jetOPTIMUS®'} Batch Transfection Prep</h2>
+    <div class="exp-sub">${protoLabel} &nbsp;·&nbsp; Generated ${now} &nbsp;·&nbsp; ${active.length} condition${active.length!==1?'s':''} &nbsp;·&nbsp; Mode: ${state.mode==='plate'?'Plate Map':'List'}</div>`;
+
+  if (globalNotes) {
+    html += `<div class="exp-notes-box"><span class="exp-notes-label">📝 Experiment notes</span>${esc(globalNotes).replace(/\n/g,'<br>')}</div>`;
+  }
+
+  if (active.length === 0) {
+    html += '<p style="color:#888">No conditions with wells assigned.</p>';
+  } else {
+    // L3K multi-condition: prepend Master Tube A summary
+    if (isL3K && active.length > 1) {
+      const calcs = active.map(c => calculateCondL3K(c));
+      const mL3K  = calcs.reduce((s,r) => s + r.L3K  * r.n, 0) * 1.1;
+      const mOptA = calcs.reduce((s,r) => s + r.optA * r.n, 0) * 1.1;
+      html += `<div class="exp-cond" style="border:2px solid #0891b2;background:#ecfeff">
+        <div class="exp-cond-title" style="color:#0891b2;font-weight:700">🧪 MASTER TUBE A — Lipofectamine 3000 mix (make once, share across all conditions)</div>
+        <table>
+          <tr><th>Component</th><th>Total +10% (µL)</th></tr>
+          <tr><td>Lipofectamine 3000</td><td>${fmt1(mL3K)}</td></tr>
+          <tr><td>Opti-MEM</td><td>${fmt1(mOptA)}</td></tr>
+          <tr class="exp-total-row"><td><b>Master Tube A total</b></td><td><b>${fmt1(mL3K+mOptA)}</b></td></tr>
+        </table>
+        <div style="font-size:10px;color:#0e7490;margin-top:6px">Mix well, then aliquot the amounts shown per condition below into each Tube B.</div>
+      </div>`;
+    }
+
+    active.forEach(cond => {
+      const r = isL3K ? calculateCondL3K(cond) : calculateCondJopt(cond);
+      const pctSum = cond.plasmids.reduce((s,p)=>s+(parseFloat(p.pct)||0),0);
+      const pctWarn = Math.abs(pctSum-100)>0.5 ? ' ⚠ % ≠ 100' : '';
+      const multiL3K = isL3K && active.length > 1;
+      html += `<div class="exp-cond">
+        <div class="exp-cond-title">
+          <span class="exp-dot" style="background:${cond.color}"></span>
+          ${esc(cond.name)}${pctWarn}
+          <span class="exp-vessel">· ${esc(cond.vessel)} · ${r.n} well${r.n!==1?'s':''}</span>
+        </div>`;
+
+      if (isL3K) {
+        html += `<table>
+          <tr><th>Component</th><th>Per well (µL)</th><th>${multiL3K ? 'Sub-total (µL)' : 'Master mix +10% (µL)'}</th></tr>
+          <tr class="exp-ref"><td colspan="3">Reference: ${r.X} µg DNA/well · ${(r.media/1000).toFixed(1)} mL media/well · ${r.cells} cells/well</td></tr>`;
+        if (multiL3K) {
+          const aliquot = r.tubeA * r.n;
+          html += `<tr class="exp-section-row"><td colspan="3">Tube A aliquot (from Master Tube A)</td></tr>
+          <tr><td style="color:#0891b2;font-weight:600">Take from Master Tube A</td><td style="color:#0891b2">${fmt1(r.tubeA)}</td><td style="color:#0891b2;font-weight:600">${fmt1(aliquot)}</td></tr>`;
+        } else {
+          html += `<tr class="exp-section-row"><td colspan="3">Tube A — Lipofectamine 3000 mix</td></tr>
+          <tr><td>Lipofectamine 3000</td><td>${fmt1(r.L3K)}</td><td>${fmt1(r.L3K_tot)}</td></tr>
+          <tr><td>Opti-MEM</td><td>${fmt1(r.optA)}</td><td>${fmt1(r.optA_tot)}</td></tr>
+          <tr><td><b>Tube A total</b></td><td><b>${fmt1(r.tubeA)}</b></td><td></td></tr>`;
+        }
+        html += `<tr class="exp-section-row"><td colspan="3">Tube B — DNA + P3000 mix (+10% excess)</td></tr>
+          <tr><td>P3000 Reagent</td><td>${fmt1(r.P3K)}</td><td>${fmt1(r.P3K_tot)}</td></tr>
+          <tr><td>Opti-MEM</td><td>${fmt1(r.optB)}</td><td>${fmt1(r.optB_tot)}</td></tr>`;
+        r.plasmidTotals.forEach((p,i) => {
+          const label = p.name||`Plasmid ${i+1}`;
+          const pw = p.vol_ul!==null ? fmt1(p.vol_ul) : '? (no conc)';
+          const tot = p.volTotal!==null ? fmt1(p.volTotal) : '—';
+          html += `<tr><td>${esc(label)} (${p.pct}% · ${fmt1(p.dna_ug)} µg)</td><td>${pw}</td><td>${tot}</td></tr>`;
+        });
+        html += `<tr><td><b>Tube B total</b></td><td><b>${fmt1(r.tubeB)}</b></td><td></td></tr>
+          <tr class="exp-total-row"><td>Σ Complex per well (A + B)</td><td>${fmt1(r.complex)}</td><td>${fmt1(r.complex_tot)}</td></tr>
+        </table>`;
+      } else {
+        html += `<table>
+          <tr><th>Component</th><th>Per well (µL)</th><th>Total +10% (µL)</th></tr>
+          <tr><td>jetOPTIMUS® Buffer W</td><td>${fmt1(r.W)}</td><td>${fmt1(r.bufferTotal)}</td></tr>
+          <tr><td>jetOPTIMUS® Reagent Y (1:${r.ratio})</td><td>${fmt1(r.reagent)}</td><td>${fmt1(r.reagentTotal)}</td></tr>`;
+        r.plasmidTotals.forEach((p,i) => {
+          const label = p.name||`Plasmid ${i+1}`;
+          const pw = p.vol_ul!==null ? fmt1(p.vol_ul) : '? (no conc)';
+          const tot = p.volTotal!==null ? fmt1(p.volTotal) : '—';
+          html += `<tr><td>${esc(label)} (${p.pct}% · ${fmt1(p.dna_ug)} µg/well)</td><td>${pw}</td><td>${tot}</td></tr>`;
+        });
+        html += `<tr class="exp-total-row"><td>Σ Total mix per well</td><td>${fmt1(r.totalPerWell)}</td><td>${fmt1(r.grandTotal)}</td></tr>
+        </table>`;
+      }
+      if (cond.notes && cond.notes.trim()) {
+        html += `<div class="exp-cond-notes">📝 ${esc(cond.notes.trim()).replace(/\n/g,'<br>')}</div>`;
+      }
+      html += `</div>`;
+    });
+  }
+
+  html += `<div class="exp-footer">
+    <span>All totals include 10% pipetting excess &nbsp;·&nbsp; Plasmid volumes calculated from concentration (ng/µL)</span>
+    <span>${now}</span>
+  </div>`;
+
+  document.getElementById('export-body').innerHTML = html;
+  document.getElementById('export-overlay').classList.add('open');
+}
+
+function closeExport() {
+  document.getElementById('export-overlay').classList.remove('open');
+}
+
+function copyExport() {
+  const text = document.getElementById('export-paper').innerText;
+  try {
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = document.querySelector('.export-toolbar .btn-exp:nth-child(2)');
+      btn.textContent = '✓ Copied!';
+      setTimeout(() => btn.textContent = '⧉ Copy text', 1500);
+    });
+  } catch(e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta);
+  }
+}
+
+// ─── Stock Inventory Picker ────────────────────────────────────────────────
+
+/**
+ * Computes how much of each inventory-linked plasmid is used across ALL active
+ * conditions, then opens inventory.html as a popup. Once inventory signals that
+ * its Google-Sheets connection is ready ('inv-ready'), the calculator sends the
+ * deductions so inventory can subtract them via apiFetch({ action:'useVolume' }).
+ */
+function updateStockVolumes() {
+  const deductions = [];
+
+  for (const cond of state.conditions) {
+    const n = getWellCount(cond);
+    if (n === 0) continue;
+
+    const v = state.protocol === 'jetOPTIMUS'
+      ? (VESSELS[cond.vessel] || {})
+      : (L3K_VESSELS[cond.vessel] || {});
+    const X = v.X || 0;
+
+    for (const p of cond.plasmids) {
+      if (!p._invRow) continue;           // not linked to inventory
+      const pct  = parseFloat(p.pct)  || 0;
+      const conc = parseFloat(p.conc) || 0;
+      if (pct <= 0) continue;
+      if (conc <= 0) {
+        showToast('⚠️ ' + (p.name || 'Plasmid') + ' has no concentration — skipped');
+        continue;
+      }
+      const dna_ug      = X * (pct / 100);
+      const vol_per_well = dna_ug * 1000 / conc;   // µL per well
+      const volTotal     = vol_per_well * n * 1.1;  // total µL incl. 10% excess
+
+      // Merge into existing deduction for same row (plasmid used in multiple conds)
+      const existing = deductions.find(d =>
+        d.row === p._invRow && d.sheet === p._invSheet && d.box === p._invBox);
+      if (existing) {
+        existing.used += volTotal;
+      } else {
+        deductions.push({
+          row:    p._invRow,
+          box:    p._invBox    || '',
+          sheet:  p._invSheet  || '',
+          invUrl: p._invUrl    || '',
+          name:   p.name       || '',
+          used:   volTotal
+        });
+      }
+    }
+  }
+
+  if (deductions.length === 0) {
+    showToast('ℹ️ No inventory-linked plasmids found — import plasmids via 📦 first');
+    return;
+  }
+
+  _pendingDeductions = deductions;
+  window.open('inventory.html', 'inv_picker', 'width=1000,height=700,resizable=yes,scrollbars=yes');
+}
+
+function openInventoryPicker(condId, plasmidIndex) {
+  _pendingPlasmidSlot = { condId, plasmidIndex };
+  window.open('inventory.html', 'inv_picker', 'width=1000,height=700,resizable=yes,scrollbars=yes');
+}
+
+window.addEventListener('message', function(e) {
+  if (!e.data) return;
+
+  // ── Plasmid picked from inventory popup ─────────────────────
+  if (e.data.type === 'plasmid-pick') {
+    if (!_pendingPlasmidSlot) return;
+    const { condId, plasmidIndex } = _pendingPlasmidSlot;
+    _pendingPlasmidSlot = null;
+    const cond = getCond(condId);
+    if (!cond) return;
+    const p = cond.plasmids[plasmidIndex];
+    if (!p) return;
+    if (e.data.name)    p.name      = e.data.name;
+    if (e.data.conc)    p.conc      = String(e.data.conc);
+    if (e.data._row)    p._invRow   = e.data._row;
+    if (e.data.box)     p._invBox   = e.data.box;
+    if (e.data.sheet)   p._invSheet = e.data.sheet;
+    if (e.data.invUrl)  p._invUrl   = e.data.invUrl;
+    if (e.data.batchId) p._batchId  = e.data.batchId;
+    p._stockVol = parseFloat(e.data.volume) || 0;
+    renderConditions();
+    renderResults();
+    showToast('📦 ' + e.data.name + ' loaded from stock');
+  }
+
+  // ── Inventory popup finished loading — send queued deductions ──
+  if (e.data.type === 'inv-ready' && _pendingDeductions) {
+    e.source.postMessage({ type: 'deduct-volumes', deductions: _pendingDeductions }, '*');
+    _pendingDeductions = null;
+  }
+});
+
+init();
+</script>
+<!-- eLabFTW BRIDGE (pick): inserted by add-bridge.py; only active when the page runs inside eLabFTW -->
+<style>
+#elabPick{position:fixed;right:14px;bottom:14px;z-index:2147483647;display:none;gap:6px;align-items:center;font:600 12px/1 system-ui,sans-serif}
+#elabPick button{font:inherit;padding:8px 12px;border:0;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#elabPick button.on{background:#dc2626}
+#elabPick .elab-note{padding:8px 12px;border-radius:8px;background:#111827;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);font-weight:500}
+.elab-pick-target{outline:3px solid #2563eb!important;outline-offset:2px;cursor:copy!important}
+@media print{#elabPick{display:none!important}}
+</style>
+<script>
+(function(){
+  if(window.parent===window) return;
+  var TARGETS='table,[class*="result"],[class*="summary"],[class*="recipe"],[class*="output"],.card,pre,li,p';
+  var bar=document.createElement('div'); bar.id='elabPick'; bar.style.display='flex';
+  var pick=document.createElement('button'); pick.type='button'; pick.textContent='Pick → eLabFTW';
+  pick.title='Click a table or result on this page to insert it into the main text';
+  var sel=document.createElement('button'); sel.type='button'; sel.textContent='Selection → eLabFTW';
+  sel.title='Insert the text you have selected'; sel.style.display='none';
+  var note=document.createElement('span'); note.className='elab-note'; note.style.display='none';
+  bar.append(note,sel,pick); document.body.appendChild(bar);
+  var picking=false, hot=null, timer=0;
+  function say(t){ note.textContent=t; note.style.display=''; clearTimeout(timer); timer=setTimeout(function(){ if(!picking) note.style.display='none'; },3500); }
+  function post(m){ window.parent.postMessage(Object.assign({elabftw:1},m),'*'); }
+  function send(m){
+    post(m);
+    // a tool that works with inventory entries (window.elabftwItemLinks() -> [{id,title}]) gets them linked in the text too
+    if(m.type!=='insert-text' && typeof window.elabftwItemLinks==='function'){
+      var l=window.elabftwItemLinks()||[];
+      if(l.length) post({type:'insert-text',text:'Inventory: '+l.map(function(i){return '[[item:'+i.id+'|'+String(i.title).replace(/[\]|]/g,' ')+']]';}).join(', ')});
+    }
+  }
+  function clean(s){ return String(s||'').replace(/[ \t\r\f\v]+/g,' ').replace(/ ?\n ?/g,'\n').trim(); }
+  function cellText(c){
+    var t=clean(c.innerText).replace(/\n+/g,' '); if(t) return t;
+    var f=c.querySelector('input,select,textarea'); return f? clean(f.tagName==='SELECT'? f.options[f.selectedIndex]&&f.options[f.selectedIndex].text : f.value):'';
+  }
+  function fromTable(t){
+    var columns=null, rows=[];
+    t.querySelectorAll('tr').forEach(function(tr){
+      var cells=[].map.call(tr.children,cellText);
+      if(!cells.some(Boolean)) return;
+      if(!columns && [].every.call(tr.children,function(c){return c.tagName==='TH';})) columns=cells; else rows.push(cells);
+    });
+    if(!columns && rows.length) columns=rows.shift();
+    var cap=t.querySelector('caption'), h=t.closest('section,.card');
+    var title=(cap&&cap.innerText)||(h&&h.querySelector('h1,h2,h3,h4')&&h.querySelector('h1,h2,h3,h4').innerText)||document.title;
+    return {type:'insert-table',caption:clean(title).slice(0,120),columns:columns||[],rows:rows};
+  }
+  function fromElement(el){
+    var t=el.closest('table'); if(t) return fromTable(t);
+    var text=clean(el.innerText); if(!text) return null;
+    return {type:'insert-text',text:text};
+  }
+  var BLOCKS='[class*="result"],[class*="summary"],[class*="output"]';
+  function targetOf(node){
+    if(!node||!node.closest||node.closest('#elabPick')) return null;
+    var el=node.closest(TARGETS); if(!el||el.tagName==='TABLE') return el;
+    // a value inside a result block: take the whole block (not when that is most of the page)
+    for(var up=el.parentElement&&el.parentElement.closest(BLOCKS); up&&up!==document.body&&clean(up.innerText).length<1500; up=up.parentElement&&up.parentElement.closest(BLOCKS)) el=up;
+    return el;
+  }
+  function setHot(el){ if(hot) hot.classList.remove('elab-pick-target'); hot=el; if(hot) hot.classList.add('elab-pick-target'); }
+  function stop(){ picking=false; setHot(null); pick.classList.remove('on'); pick.textContent='Pick → eLabFTW'; note.style.display='none'; }
+  pick.addEventListener('click',function(e){
+    e.stopPropagation();
+    if(picking){ stop(); return; }
+    picking=true; pick.classList.add('on'); pick.textContent='Cancel';
+    note.textContent='Click a table or result to insert it (Esc cancels)'; note.style.display='';
+  });
+  document.addEventListener('mouseover',function(e){ if(picking) setHot(targetOf(e.target)); },true);
+  document.addEventListener('click',function(e){
+    if(!picking||e.target.closest('#elabPick')) return;
+    e.preventDefault(); e.stopPropagation();
+    var el=targetOf(e.target); var m=el&&fromElement(el); stop();
+    if(m){ send(m); say(m.type==='insert-table'?'Table sent':'Text sent'); } else say('Nothing to insert there');
+  },true);
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&picking) stop(); });
+  document.addEventListener('selectionchange',function(){ sel.style.display=clean(String(window.getSelection()))?'':'none'; });
+  sel.addEventListener('mousedown',function(e){ e.preventDefault(); });
+  sel.addEventListener('click',function(){ var s=window.getSelection(), text=clean(String(s)); if(text){ send({type:'insert-text',text:text}); say('Text sent'); } });
+  // ── inventory search: the page searches with the user's own session and sends the entries back ──
+  var pending={}, counter=0;
+  window.addEventListener('message',function(e){
+    var d=e.data; if(e.source!==window.parent||!d||d.elabftw!==1||(d.type!=='items'&&d.type!=='items-error')||!pending[d.requestId]) return;
+    var p=pending[d.requestId]; delete pending[d.requestId];
+    if(d.type==='items') p.ok(d.items||[]); else p.fail(new Error(d.message||'Search failed'));
+  });
+  window.elabftwSearchItems=function(query,opts){
+    opts=opts||{};
+    return new Promise(function(ok,fail){
+      var id='r'+(++counter); pending[id]={ok:ok,fail:fail};
+      post({type:'search-items',requestId:id,query:query,category:opts.category||'',limit:opts.limit||20});
+      setTimeout(function(){ if(pending[id]){ delete pending[id]; fail(new Error('No answer from eLabFTW')); } },15000);
+    });
+  };
+  // a search box with the matching entries; resolves with the chosen entry ({id,title,category,url,fields}) or null
+  window.elabftwPickItem=function(opts){
+    opts=opts||{};
+    return new Promise(function(done){
+      var back=document.createElement('div');
+      back.style.cssText='position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding-top:8vh;font:14px/1.4 system-ui,sans-serif';
+      var card=document.createElement('div');
+      card.style.cssText='background:#fff;color:#111827;border-radius:10px;width:min(560px,92vw);max-height:76vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.4)';
+      var head=document.createElement('div'); head.style.cssText='padding:12px 14px;font-weight:600;border-bottom:1px solid #e5e7eb';
+      head.textContent=opts.title||'Search the inventory'+(opts.category?' ('+opts.category+')':'');
+      var box=document.createElement('input'); box.type='search'; box.placeholder='Type to search…';
+      box.style.cssText='margin:10px 14px;padding:8px 10px;border:1px solid #9ca3af;border-radius:6px;font:inherit;color:#111827;background:#fff';
+      var list=document.createElement('div'); list.style.cssText='overflow:auto;padding:0 8px 10px';
+      card.append(head,box,list); back.appendChild(card); document.body.appendChild(back); box.focus();
+      var timer=0, token=0;
+      function close(v){ document.removeEventListener('keydown',key,true); back.remove(); done(v); }
+      function key(e){ if(e.key==='Escape'){ e.stopPropagation(); close(null); } }
+      document.addEventListener('keydown',key,true);
+      back.addEventListener('mousedown',function(e){ if(e.target===back) close(null); });
+      function show(items){
+        list.textContent='';
+        if(!items.length){ var none=document.createElement('div'); none.style.cssText='padding:10px 8px;color:#6b7280'; none.textContent='Nothing found'; list.appendChild(none); return; }
+        items.forEach(function(it){
+          var row=document.createElement('button'); row.type='button';
+          row.style.cssText='display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer';
+          row.onmouseenter=function(){ row.style.background='#eff6ff'; }; row.onmouseleave=function(){ row.style.background='none'; };
+          var t=document.createElement('div'); t.style.fontWeight='600'; t.textContent=it.title;
+          var sub=document.createElement('div'); sub.style.cssText='font-size:12px;color:#6b7280';
+          sub.textContent=[it.category].concat(Object.keys(it.fields||{}).slice(0,4).map(function(k){ return it.fields[k]?k+': '+it.fields[k]:''; })).filter(Boolean).join(' · ');
+          row.append(t,sub); row.onclick=function(){ close(it); }; list.appendChild(row);
+        });
+      }
+      function run(){
+        var mine=++token;
+        window.elabftwSearchItems(box.value,{category:opts.category}).then(function(items){ if(mine===token) show(items); })
+          .catch(function(err){ if(mine===token){ list.textContent=err.message; } });
+      }
+      box.addEventListener('input',function(){ clearTimeout(timer); timer=setTimeout(run,250); });
+      run();
+    });
+  };
+  // ── Protocol → eLabFTW: only shown when the page has numbered steps (.step); the headings, steps and tables of the open tab go as one insert-protocol ──
+  var proto=document.createElement('button'); proto.type='button'; proto.textContent='Protocol → eLabFTW';
+  proto.title='Insert the protocol of this tab (headings, numbered steps, tables) into the main text'; proto.style.display='none';
+  bar.insertBefore(proto,pick);
+  function visible(el){ return !!(el.offsetWidth||el.offsetHeight||el.getClientRects().length); }
+  function protocolSections(){
+    var root=document.querySelector('.tab-panel.active')||document.body;
+    if(!root.querySelector('.step')) return null;
+    var h1=document.querySelector('h1'), out=[{type:'title',text:clean((h1&&h1.innerText)||document.title).slice(0,200)||'Protocol',meta:[]}];
+    var HEAD=/(^|[-_ ])(day|phase|section|stage|title|subtitle|heading|head)([-_ ]|$)/i, n=0, last='';
+    root.querySelectorAll('h1,h2,h3,h4,[class],table').forEach(function(el){
+      if(el.closest('#elabPick')||!visible(el)) return;
+      if(el.matches('.step')){ var t=el.querySelector('.step-text'); var txt=clean((t||el).innerText); if(txt){ n++; out.push({type:'step',number:n,text:txt.slice(0,2000)}); } return; }
+      if(el.closest('.step')) return;
+      if(el.tagName==='TABLE'){
+        if(/plate/i.test(el.className)||el.closest('[class*="plate"]')) return;
+        var m=fromTable(el); if(m.columns.length&&m.rows.length) out.push({type:'table',caption:m.caption,columns:m.columns,rows:m.rows}); return;
+      }
+      if(el.closest('table')) return;
+      if(/^H[1-4]$/.test(el.tagName)||(typeof el.className==='string'&&HEAD.test(el.className))){
+        if(el.querySelector('.step,table,input,select,button')) return;
+        var h=clean(el.innerText); if(h&&h.length<=90&&h!==last&&!(h1&&el===h1)){ out.push({type:'heading',text:h}); last=h; }
+      }
+    });
+    return n>0?out:null;
+  }
+  function protoShow(){ proto.style.display=(document.querySelector('.step')&&protocolSections())?'':'none'; }
+  setInterval(protoShow,1500); protoShow();
+  proto.addEventListener('click',function(){
+    var sections=protocolSections();
+    if(sections){ post({type:'insert-protocol',sections:sections}); say('Protocol sent — press Insert at cursor above the tool'); } else say('No protocol on this tab');
+  });
+  window.elabftwSend=send;   // tool-specific buttons use this
+  window.elabftwNote=say;
+})();
+</script>
+<script>
+// Transfection Batch Calculator: the painted plate as a well plate (one colour group per condition)
+(function(){
+  if(window.parent===window) return;
+  var b=document.createElement('button'); b.type='button'; b.textContent='Plate → eLabFTW';
+  b.title='Insert the painted plate into the main text';
+  b.addEventListener('click',function(){
+    var wells={}, groups={}, rows={};
+    Object.keys(state.wells).forEach(function(key){
+      var c=getCond(state.wells[key]); if(!c) return;
+      var n=state.conditions.indexOf(c)+1;
+      var pl=c.plasmids.filter(function(p){ return (parseFloat(p.pct)||0)>0||p.name; }).map(function(p){ return (p.name||'plasmid')+(p.conc?' '+p.conc+' ng/µL':'')+' '+(parseFloat(p.pct)||0)+'%'; }).join('; ');
+      wells[key]={label:String(n),group:c.name,color:c.color}; groups[c.name]=c.color; rows[key]=[c.name,c.vessel||'',pl];
+    });
+    if(!Object.keys(wells).length){ elabftwNote('Paint wells on the plate first'); return; }
+    elabftwSend({type:'insert-plate',plateSize:state.plateFormat,caption:'Transfection plate',wells:wells,
+      groups:Object.keys(groups).map(function(n){return {name:n,color:groups[n]};}),
+      table:{columns:['Condition','Vessel','Plasmids (amount %)'],rows:rows}});
+    elabftwNote('Plate sent');
+  });
+  document.getElementById('elabPick').prepend(b);
+})();
+</script>
+<script>
+// Transfection Batch Calculator: the plasmid picker (📦) searches the eLabFTW inventory instead of opening the
+// Google Sheets popup (which cannot open inside the tool frame). The plasmids used are linked in what is inserted.
+(function(){
+  if(window.parent===window) return;
+  function field(item,pattern){
+    var k=Object.keys(item.fields||{}).filter(function(n){ return pattern.test(n); })[0];
+    return k? parseFloat(String(item.fields[k]).replace(',','.')) : NaN;
+  }
+  window.openInventoryPicker=function(condId,plasmidIndex){
+    elabftwPickItem({title:'Pick a plasmid from the inventory'}).then(function(item){
+      if(!item) return;
+      var c=getCond(condId), p=c&&c.plasmids[plasmidIndex]; if(!p) return;
+      var conc=field(item,/conc|ng/i), vol=field(item,/vol/i);
+      p.name=item.title; if(conc>0) p.conc=String(conc);
+      p._stockVol=vol>0?vol:0; p._itemId=item.id;
+      renderConditions(); renderResults();
+      showToast('📦 '+item.title+' picked from the inventory'+(conc>0?'':' (no concentration on the entry: enter it)'));
+    });
+  };
+  // the plasmids of the conditions that have wells, for the "Inventory:" links added after an insert
+  window.elabftwItemLinks=function(){
+    var seen={}, out=[];
+    state.conditions.forEach(function(c){
+      if(!getWellCount(c)) return;
+      c.plasmids.forEach(function(p){ if(p._itemId&&!seen[p._itemId]){ seen[p._itemId]=1; out.push({id:p._itemId,title:p.name}); } });
+    });
+    return out;
+  };
+})();
+</script>
+</body>
+</html>
