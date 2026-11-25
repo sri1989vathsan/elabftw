@@ -1,5 +1,18 @@
 [
   {
+    "id": "convert-sheet-to-well-plate",
+    "date": "2026-11-25",
+    "area": "Spreadsheets",
+    "featured": false,
+    "title": "Turn a spreadsheet into a well plate",
+    "summary": "Open a spreadsheet in the editor and press Convert to well plate. Your cells move onto a plate of the right size.",
+    "details": [
+      "Cell A1 becomes well A1; rows become A, B, C and columns 1, 2, 3. Contents and cell colours stay, and formulas keep working.",
+      "The smallest plate that fits is chosen; you can pick another. Cells that would not fit are counted, and you tick a box to cut them off.",
+      "Undo conversion brings the sheet back before you save. Save, reload, print and PDF treat it like any other plate."
+    ]
+  },
+  {
     "id": "back-to-link-in-top-bar",
     "date": "2026-11-24",
     "area": "Navigation",
@@ -1284,7 +1297,7 @@
       "fa-plus::Insert > Spreadsheet: drag over the squares for a size, or Custom. Well plate gives a 6 to 384-well plate. Click a table to work in it.",
       "fa-keyboard::Tab moves to the next cell, Enter down, Shift+Enter opens the Spreadsheet Editor. Add rows under the table; right-click a header for more.",
       "fa-calculator::Start a cell with = for a formula, such as =A1+B1. Drag the fill handle to copy it; a $ keeps a reference fixed.",
-      "fa-circle-dot::A well plate keeps its size and shows round wells. Plate and Spreadsheet switch views; Colour by recolours; the copy button duplicates it.",
+      "fa-circle-dot::A well plate keeps its size and shows round wells. Switch views, recolour or copy it. Convert to well plate… turns a sheet into one.",
       "fa-print::Print and PDF show the sheet like the grid you see. Choose how wide sheets print in the PDF window (see Print and PDF).",
       "fa-rotate-left::Ctrl+Z in a spreadsheet undoes spreadsheet edits only. A sheet wider than the page has a scroll bar under it."
     ],
