@@ -1098,10 +1098,67 @@ function sendMasterMixToElabftw(){
     columns:['Gene','Wells','Reactions (+'+cfg.ov+'%)','SYBR Green 2× (µL)','H₂O (µL)','Primers 10 µM (µL)','Total MMix (µL)'],
     rows:active.map(g=>[g.gene.name,g.nAll,g.N,g.sybr,g.water,g.primer,g.mmTotal])});
 }
+// The protocol as structure (insert-protocol): a title, a key/value table, numbered steps with real tables, and the plate map as a well plate.
+// The same content as the text above; if LAST_CALC is missing, the text is sent and eLabFTW tidies it itself when it can.
+function protocolSections(){
+  const calc=LAST_CALC; if(!calc) return null;
+  const cfg=calc.cfg, active=calc.geneData.filter(g=>g.nAll>0);
+  const expName=(document.getElementById('expName').value||'qPCR Experiment').toUpperCase();
+  const expDate=document.getElementById('expDate').value||'—';
+  const mmPerWell=(cfg.sybr+cfg.water+cfg.primer).toFixed(1);
+  const totWells=Object.keys(S.wells).length;
+  const totNTC=Object.values(S.wells).filter(a=>a?.sid==='NTC').length;
+  const sec=[
+    {type:'title',text:'qPCR protocol · '+expName,meta:['Date: '+expDate+'   Lab: Syphy-lab, ETH Zürich']},
+    {type:'heading',text:'Reaction setup'},
+    {type:'keyvalue',columns:['Setting','Value'],rows:[
+      ['Instrument','QuantStudio 3 (QS3)'],['Chemistry','SYBR Green, Fast mode'],
+      ['Reaction volume',cfg.rxn+' µL ('+mmPerWell+' µL MMix + '+cfg.tmpl+' µL template)'],['Overage factor',cfg.ov+'%'],
+      ['Total wells',totWells+' ('+totNTC+' NTC)'],['Genes assayed',String(S.genes.length)]]},
+    {type:'heading',text:'Master mix preparation'}];
+  if(!active.length){ sec.push({type:'text',text:'[Assign wells on the plate to generate volumes]'}); }
+  else {
+    const totN=+(totWells*(1+cfg.ov/100)).toFixed(1);
+    const baseTot=+((cfg.sybr+cfg.water)*totN).toFixed(1);
+    sec.push({type:'step',number:1,text:'Prepare combined SYBR + H₂O base mix (for all '+active.length+' gene(s))'});
+    sec.push({type:'table',columns:['Component','Per rxn','× '+totN+' adj','Total'],rows:[
+      ['SYBR Green 2× MM',cfg.sybr+' µL','×'+totN,+(cfg.sybr*totN).toFixed(1)+' µL'],
+      ['RNase-free H₂O',cfg.water.toFixed(2)+' µL','×'+totN,+(cfg.water*totN).toFixed(1)+' µL']]});
+    sec.push({type:'step',number:2,text:'Split base mix into '+active.length+' eppendorf(s), one per gene',lines:[baseTot+' µL ÷ '+active.length+' = '+(+(baseTot/active.length).toFixed(1))+' µL per eppendorf']});
+    sec.push({type:'step',number:3,text:'Add primers to each gene eppendorf'});
+    active.forEach(g=>{
+      const baseVol=+((cfg.sybr+cfg.water)*g.N).toFixed(1);
+      sec.push({type:'table',caption:'Eppendorf '+GLTR[g.gi]+': '+g.gene.name,columns:['Item','Amount','Note'],rows:[
+        ['SYBR + H₂O (base)',baseVol+' µL',''],['+ Primers 10 µM',g.primer+' µL',''],
+        ['= Total MMix',g.mmTotal+' µL','(for '+g.nAll+' wells × '+g.N+' adj factor)']]});
+    });
+    sec.push({type:'step',number:4,text:'Pipette '+mmPerWell+' µL of gene MMix into each well'});
+    sec.push({type:'step',number:5,text:'Add '+cfg.tmpl+' µL cDNA to sample wells; '+cfg.tmpl+' µL H₂O to NTC wells'});
+  }
+  // the plate map: one colour per gene (letter in the well), grey for the no-template controls
+  const wells={}, groups=new Map(), table={columns:['Gene'],rows:{}};
+  Object.entries(S.wells).forEach(([key,a])=>{
+    if(!a) return;
+    const ntc=a.sid==='NTC', gi=S.genes.findIndex(g=>g.id===a.gid);
+    const group=ntc?'NTC':(S.genes[gi]?.name||'?'), color=ntc?'#8b96b0':PALETTE_FOR_GENE(gi);
+    groups.set(group,color);
+    wells[key]={label:ntc?'N':(GLTR[gi]??'?'),group,color}; table.rows[key]=[group];
+  });
+  if(Object.keys(wells).length){
+    sec.push({type:'heading',text:'Plate map'});
+    sec.push({type:'plate',plateSize:96,caption:'Plate map',wells,groups:[...groups].map(([name,color])=>({name,color})),table});
+  }
+  const notes=(document.getElementById('expNotes').value||'').trim();
+  if(notes){ sec.push({type:'heading',text:'Experiment notes'}); sec.push({type:'text',text:notes}); }
+  return sec;
+}
+function PALETTE_FOR_GENE(i){ return ['#3b82f6','#ef4444','#10b981','#f59e0b','#8b5cf6','#ec4899','#14b8a6','#f97316'][i%8]; }
 function sendProtocolToElabftw(){
   const txt=document.getElementById('protocolText').textContent.trim();
   if(!txt){ toast('Nothing to insert yet'); return; }
-  sendToElabftw({type:'insert-text',text:txt});
+  const sections=protocolSections();
+  if(sections) sendToElabftw({type:'insert-protocol',sections});
+  else sendToElabftw({type:'insert-text',text:txt});
 }
 
 // ─── TOAST ───
