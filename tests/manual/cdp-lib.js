@@ -19,6 +19,9 @@ async function startChrome(W = 1400, H = 900) {
   for (let i = 0; i < 50 && !targets; i++) { await sleep(200); try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { /* not up yet */ } }
   const ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
   await new Promise(r => ws.addEventListener('open', r));
+  // a Chrome that dies (memory pressure on a busy machine) must not end the check silently with a good exit code
+  ws.addEventListener('close', () => { if (!closing) { console.log('FAIL Chrome closed the connection: the browser died (machine too busy?); nothing after this point ran'); process.exit(2); } });
+  let closing = false;
   let id = 0; const pending = new Map();
   ws.addEventListener('message', m => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } });
   // every call has a time limit: a Chrome that has died or hangs (a busy machine) fails the check instead of leaving it waiting for ever
@@ -51,7 +54,7 @@ async function startChrome(W = 1400, H = 900) {
       await sleep(2500);
       for (let i = 0; i < 60 && /login\.php/.test(await c.js('return location.href').catch(() => 'login.php')); i++) await sleep(500);
     },
-    async close() { try { ws.close(); } catch { /* */ } proc.kill(); await sleep(1000); fs.rmSync(dir, { recursive: true, force: true }); },
+    async close() { closing = true; try { ws.close(); } catch { /* */ } proc.kill(); await sleep(1000); fs.rmSync(dir, { recursive: true, force: true }); },
   };
   return c;
 }

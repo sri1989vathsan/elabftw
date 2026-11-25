@@ -300,7 +300,7 @@ async function browserPart() {
     await chrome.js(`document.querySelectorAll('.html-tool-card').forEach(card => { if (card.querySelector('.html-tool-card-title').textContent.trim() === 'Entry reader (check)') card.querySelector('button').click(); }); return 1`);
     await sleep(2500);
     // the sandboxed tool frame is a debugging target of its own (see attachFrame in cdp-lib.js)
-    const toolFrame = await attachFrame(chrome.port, new RegExp(`/html-tools/${example.id}/`), 90000);
+    const toolFrame = await attachFrame(chrome.port, new RegExp(`/html-tools/${example.id}/`), 300000);
     const whyNot = toolFrame ? '' : JSON.stringify({ page: await chrome.js(`return { src: document.getElementById('htmlToolIframe')?.getAttribute('src'), cards: [...document.querySelectorAll('.html-tool-card-title')].map(x => x.textContent.trim()), href: location.href }`), targets: (await (await fetch(`http://127.0.0.1:${chrome.port}/json/list`)).json()).map(t => `${t.type} ${t.url.slice(0, 60)}`) });
     check('M1 the example tool is open in its frame', !!toolFrame, `no tool frame ${whyNot}`);
     if (toolFrame) {

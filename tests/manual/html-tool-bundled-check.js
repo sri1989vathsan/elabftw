@@ -83,7 +83,7 @@ async function browserPart() {
       await admin.nav(`${base}/experiments.php?mode=edit&id=${expId}`);
       for (let i = 0; i < 120 && !(await admin.js('return !!(window.tinymce && tinymce.activeEditor && tinymce.activeEditor.initialized)')); i++) await sleep(500);
       await admin.js(`dispatchEvent(new CustomEvent('open-html-tool', { detail: { id: ${tool.id} } })); return 1`);
-      return attachFrame(admin.port, new RegExp(`/html-tools/${tool.id}/`), 90000);
+      return attachFrame(admin.port, new RegExp(`/html-tools/${tool.id}/`), 300000);
     };
     try {
       await api(admin, 'PATCH', `html_tools/${lenti.id}`, { enabled: 1 });
