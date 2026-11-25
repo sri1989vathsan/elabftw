@@ -544,8 +544,6 @@
     }
   }
 
-  const SECTION_LIMIT = 700;
-
   // the text under the headings Goals, Conclusion and Notes of an experiment: up to the next heading. The headings can be at any level
   // (h1 to h6), anywhere in the text, or a line that is only that word in bold; text that is not in a paragraph counts too.
   function extractSections(html: string): Sections {
@@ -600,21 +598,19 @@
     void seenHeading;
     for (const key of Object.keys(found) as Array<keyof Sections>) {
       const text = found[key].replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-      found[key] = text.length > SECTION_LIMIT ? `${text.slice(0, SECTION_LIMIT).trimEnd()}…` : text;
+      found[key] = text;
     }
     return found;
   }
-
-  const shorten = (text: string): string => (text.length > SECTION_LIMIT ? `${text.slice(0, SECTION_LIMIT).trimEnd()}…` : text);
 
   // the Goals, Conclusion and Notes fields of the experiment (shown under its title); when one is empty, the text under a heading of that
   // name in the body of the experiment stands in for it
   function mergeSections(entity: { body?: string | null; experiment_goal?: string | null; experiment_conclusion?: string | null; experiment_notes?: string | null }): Sections {
     const fromBody = extractSections(entity.body ?? '');
     return {
-      goals: shorten((entity.experiment_goal ?? '').trim()) || fromBody.goals,
-      conclusions: shorten((entity.experiment_conclusion ?? '').trim()) || fromBody.conclusions,
-      notes: shorten((entity.experiment_notes ?? '').trim()) || fromBody.notes,
+      goals: (entity.experiment_goal ?? '').trim() || fromBody.goals,
+      conclusions: (entity.experiment_conclusion ?? '').trim() || fromBody.conclusions,
+      notes: (entity.experiment_notes ?? '').trim() || fromBody.notes,
     };
   }
 
