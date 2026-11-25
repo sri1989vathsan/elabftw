@@ -134,7 +134,8 @@ function plateFrom(lines: string[], title: string, key: string): Block | null {
     const name = `${String.fromCharCode(65 + r)}${c + 1}`;
     const ntc = value === 'N' && (names.get('N') ?? 'NTC').toUpperCase().startsWith('NTC');
     const group = ntc ? 'NTC' : (names.get(value) ?? value);
-    if (!colors.has(group)) colors.set(group, ntc ? NTC_COLOR : PALETTE[colors.size % PALETTE.length]);
+    // genes take the palette in the order they appear; the NTC is always grey and does not use up a colour
+    if (!colors.has(group)) colors.set(group, ntc ? NTC_COLOR : PALETTE[[...colors.values()].filter(color => color !== NTC_COLOR).length % PALETTE.length]);
     wells[name] = { label: value, group, color: colors.get(group) ?? NTC_COLOR };
     tableRowsByWell[name] = [group];
   }));
