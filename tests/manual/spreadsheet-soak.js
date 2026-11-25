@@ -45,6 +45,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'convert-to-plate');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'resize-through-popup');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'wheel-over-sheet');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'wheel-over-sheet');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -3585,6 +3586,26 @@ async function spreadsheetSoak(options = {}) {
       const thin = cs.scrollbarWidth === 'thin' || (scroller.offsetHeight - scroller.clientHeight) <= 10;
       if (!thin) dataLoss.push({ context, table: 'wide inline sheet', problem: `the inline sheet has a thick scroll bar (scrollbar-width ${cs.scrollbarWidth}, ${scroller.offsetHeight - scroller.clientHeight} px)` });
       note('inline-scrollbar-thin');
+    },
+
+    // A sheet in the text of the editor is not a popup: the wheel over it must reach the page (src/ts/popup-wheel-lock.ts must not list
+    // .elabftw-spreadsheet-editor-overlay, and no overscroll-behavior: contain on it). A small sheet has no room to scroll itself, so no
+    // wheel event over it may be cancelled. (A real wheel in edit mode: sheet-wheel-edit-check.js; a script cannot scroll with a synthetic wheel.)
+    async 'wheel-over-sheet'() {
+      const uid = await createTable('wheel over sheet', { rows: 3, cols: 3 });
+      if (!uid) return;
+      const root = await live(uid);
+      const overlay = root.closest('.elabftw-spreadsheet-editor-overlay') || root;
+      const target = root.querySelector('.jss_content') || root;
+      for (const [dx, dy] of [[0, 120], [0, -120], [90, 0]]) {
+        const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, composed: true, deltaX: dx, deltaY: dy });
+        target.dispatchEvent(event);
+        if (event.defaultPrevented) dataLoss.push({ context, table: 'wheel over sheet', problem: `the wheel (${dx}, ${dy}) over a sheet in the text was cancelled: the page cannot be scrolled with the pointer over the sheet` });
+      }
+      for (let el = overlay; el && el !== document.documentElement; el = el.parentElement) {
+        if (/contain|none/.test(getComputedStyle(el).overscrollBehaviorY)) dataLoss.push({ context, table: 'wheel over sheet', problem: `overscroll-behavior ${getComputedStyle(el).overscrollBehaviorY} on ${el.className} holds the page still over the sheet` });
+      }
+      note('wheel-over-sheet');
     },
 
     // A sheet in the text of the editor is not a popup: the wheel over it must reach the page (src/ts/popup-wheel-lock.ts must not list
