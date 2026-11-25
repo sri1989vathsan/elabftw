@@ -147,6 +147,7 @@ Default order. The year is 2026; the date is when the scenario was added (from t
 | 24 | `colour-live` | 9 Nov | a colour picked in a swatch of the popup's format bar applies by itself after a short pause, no press of the button; only `input` is sent, as by a picker that is still open | the colour applying without the button |
 | 25 | `drag-select` | 25 Oct | dragging over cells row by row: the selection follows, the fill handle lets go of the pointer meanwhile and comes back; the last cell is the far corner | selection by dragging |
 | 26 | `formulas-and-structure` | 25 Oct | a 7x7 table with formulas (`=A1+1`, `=A1+B1`, `=SUM(A1:B1)`, `=A1*2`, `=A2*2`); 14 rounds of inserts, multi-deletes and typing | a formula cell never loses its formula; rewritten references accepted |
+| 26b | `html-tool-bridge-read` | 25 Nov | a 6x5 table with numbers, text and a formula in the editor; the HTML tools bridge (tool "Bridge check driver", installed by `html-tool-bridge-check.js`) is asked for `get-entry` after the fill and after each of three row/column inserts or deletes | the tool getting a different table than the editor holds, a formula given as `=...` instead of its result, the text not being the editor's, or the asking changing the editor; skipped when the driver tool is not installed |
 | 27 | `mixed` | 15 Oct (steps added 24 and 25 Oct) | three tables, then a random session (see below), 30 rounds | chaos: any order of steps |
 
 ## 5. The mixed session
@@ -193,6 +194,7 @@ From the history of the script (newest first, grouped).
   frame's own document overflows; the scroll check watches the editor settle and names the table that changes; the after-reload check no longer
   reads a plate as a grid; plate and popup-Enter checks brought up to date; per-row heights reported in growth checks, with a saved-height dump;
   "Enter must never add a row, a second Enter in the last row stays".
+- 25 Nov: `html-tool-bridge-read` (the tables a tool gets from `get-entry` equal the editor's); `node tests/manual/html-tool-bridge-check.js [base-url]` runs the whole bridge check.
 - 9 Nov: `colour-live`.
 - 4 Nov: Enter while editing is expected to move to the next row, as since 27 October.
 
