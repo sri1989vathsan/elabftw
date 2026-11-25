@@ -1289,12 +1289,12 @@ const hasPlateLabels = (data: AOA, rows: number, cols: number): boolean => {
 };
 
 /**
- * The plate a plain sheet is the exact shape of, or null. Looked at: the used range, then the sheet's own size (so empty
- * trailing rows and columns do not matter and a sheet resized to a plate counts); each plain, and with a label row and column.
+ * The plate a plain sheet is the exact shape of, or null. Looked at: the sheet's own size (a sheet resized to a plate counts), then the
+ * used range (so empty trailing rows and columns do not matter); each plain, and with a label row and column.
  */
 export function detectWellPlate(source: SpreadsheetData): PlateMatch | null {
   const extent = usedExtent(source.data);
-  const shapes = [[extent.rows, extent.cols], [source.rows, source.cols]];
+  const shapes = [[source.rows, source.cols], [extent.rows, extent.cols]];
   for (const [rows, cols] of shapes) {
     if (rows < 2 || cols < 2) continue;
     const labelled = WELL_PLATE_PRESETS.find(preset => preset.rows === rows - 1 && preset.cols === cols - 1);
