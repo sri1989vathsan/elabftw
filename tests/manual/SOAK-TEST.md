@@ -147,8 +147,8 @@ Default order. The year is 2026; the date is when the scenario was added (from t
 | 24 | `colour-live` | 9 Nov | a colour picked in a swatch of the popup's format bar applies by itself after a short pause, no press of the button; only `input` is sent, as by a picker that is still open | the colour applying without the button |
 | 25 | `drag-select` | 25 Oct | dragging over cells row by row: the selection follows, the fill handle lets go of the pointer meanwhile and comes back; the last cell is the far corner | selection by dragging |
 | 26 | `formulas-and-structure` | 25 Oct | a 7x7 table with formulas (`=A1+1`, `=A1+B1`, `=SUM(A1:B1)`, `=A1*2`, `=A2*2`); 14 rounds of inserts, multi-deletes and typing | a formula cell never loses its formula; rewritten references accepted |
-| 28 | `mixed` | 15 Oct (steps added 24 and 25 Oct) | three tables, then a random session (see below), 30 rounds | chaos: any order of steps |
-| 29 | `convert-to-plate` | 25 Nov | a 5x7 sheet with three values and a red cell: the popup's Convert to well plate offers the 24-well plate, warns when a smaller one is picked, Undo conversion brings the sheet back, Update stores a well plate with every value at the same row and column and the fill; saved | converting a sheet to a plate losing, moving or recolouring cells; the stored table not being a plate. Also run alone by `convert-to-plate-check.js` (adds a reload and a print-to-PDF check) |
+| 27 | `mixed` | 15 Oct (steps added 24 and 25 Oct) | three tables, then a random session (see below), 30 rounds | chaos: any order of steps |
+| 27b | `convert-to-plate` | 25 Nov | a 5x7 sheet with three values and a red cell: the popup's Convert to well plate offers the 24-well plate, warns when a smaller one is picked, Undo conversion brings the sheet back, Update stores a well plate with every value at the same row and column and the fill; saved | converting a sheet to a plate losing, moving or recolouring cells; the stored table not being a plate. Also run alone by `convert-to-plate-check.js` (adds a reload and a print-to-PDF check) |
 
 ## 5. The mixed session
 
