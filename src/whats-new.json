@@ -12,7 +12,7 @@
       "Cell contents and colours stay where they are and formulas keep working. Undo conversion brings the sheet back before you save."
     ],
     "image": "convert-sheet-to-well-plate.png",
-    "imageAlt": "The Edit spreadsheet window with the Convert to well plate panel open: the 24-well plate is chosen because it fits the 4 by 6 data"
+    "imageAlt": "The Edit spreadsheet window for a 9 by 13 sheet with plate labels A to H and 1 to 12: a Convert to 96-well plate button appears under the layout row"
   },
   {
     "id": "back-to-link-in-top-bar",
