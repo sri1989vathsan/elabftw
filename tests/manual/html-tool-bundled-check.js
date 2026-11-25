@@ -128,13 +128,13 @@ async function browserPart() {
       check('B15 the transfection calculator opens beside the entry', !!tf, 'no frame');
       if (tf) {
         await tf.eval(`(async () => { for (let i = 0; i < 60 && typeof state === 'undefined'; i++) await new Promise(r => setTimeout(r, 500)); if (!state.conditions.length) addCondition(); return 1; })()`);
-        const added = await tf.eval(`(async () => { const c = state.conditions[0]; const before = c.plasmids.length; addPlasmid(c.id); const p = c.plasmids[c.plasmids.length - 1]; p.name = 'extraPlasmid'; p.conc = '100'; p.pct = 25; c.plasmids[0].pct = 75; renderAll(); await new Promise(r => setTimeout(r, 500)); return { before, after: c.plasmids.length, rows: document.querySelectorAll('.plasmid-table tr').length, results: document.body.innerText.includes('extraPlasmid') }; })()`);
+        const added = await tf.eval(`(async () => { const c = state.conditions[0]; state.wells['A1'] = c.id; const before = c.plasmids.length; addPlasmid(c.id); const p = c.plasmids[c.plasmids.length - 1]; p.name = 'extraPlasmid'; p.conc = '100'; p.pct = 25; c.plasmids[0].pct = 75; renderAll(); await new Promise(r => setTimeout(r, 500)); return { before, after: c.plasmids.length, rows: document.querySelectorAll('.plasmid-table tr').length, results: document.body.innerText.includes('extraPlasmid') }; })()`);
         check('B16 a plasmid can be added to a condition and shows in the card and the results', added && added.after === added.before + 1 && added.rows >= added.after + 1 && added.results === true, JSON.stringify(added));
         await tf.eval(`(() => { const c = state.conditions[0]; state.wells['A1'] = c.id; renderAll(); [...document.querySelectorAll('#elabPick button')].find(x => /Plate/.test(x.textContent)).click(); return 1; })()`);
         await accept();
         await sleep(3000);
-        const plate = await content();
-        check('B17 the plate sent to the text carries the added plasmid with its amount', /well-plate/.test(plate) && /extraPlasmid/.test(plate) && /25%/.test(plate), plate.slice(0, 200));
+        const plate = await admin.js(`const t = [...tinymce.activeEditor.getBody().querySelectorAll('table.elabftw-spreadsheet[data-spreadsheet-style="well-plate"]')].pop(); if (!t) return null; const d = JSON.parse(decodeURIComponent(escape(atob(t.getAttribute('data-spreadsheet'))))); return { columns: d.plateTable && d.plateTable.columns, a1: d.plateTable && d.plateTable.rows.A1 };`);
+        check('B17 the plate sent to the text carries the added plasmid with its amount', plate && plate.a1 && /extraPlasmid/.test(plate.a1.join(' ')) && /25%/.test(plate.a1.join(' ')) && /75%/.test(plate.a1.join(' ')), JSON.stringify(plate));
         const removed = await tf.eval(`(() => { const c = state.conditions[0]; const n = c.plasmids.length; removePlasmid(c.id, n - 1); return { n, now: c.plasmids.length }; })()`);
         check('B18 a plasmid can be removed again', removed && removed.now === removed.n - 1, JSON.stringify(removed));
         tf.close();
