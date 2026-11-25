@@ -97,10 +97,15 @@ final class HtmlTools extends AbstractRest
             'name' => 'qPCR Protocol Builder (bundled)',
             'description' => 'Assign samples and primer pairs to a 96-well plate, get master-mix volumes per gene, and send the plate, master mix or protocol to the main text.',
         ),
-        'entry-reader' => array(
-            'file' => 'entry-example.html',
-            'name' => 'Entry reader (bundled example)',
-            'description' => 'Example of the two-way bridge: reads the entry it is opened from and saves a result back as a file and into a Reader result field.',
+        'lentivirus' => array(
+            'file' => 'lentivirus.html',
+            'name' => 'Lentivirus Production & Transduction (bundled)',
+            'description' => 'End-to-end lentiviral workflow: HEK293T production calculator, harvest and concentration steps, and a transduction planner with plate-map well assignment; sends plates, tables and the protocol to the main text.',
+        ),
+        'transfection' => array(
+            'file' => 'transfection.html',
+            'name' => 'Transfection Batch Calculator (bundled)',
+            'description' => 'Plate-map or list-based batch calculator for jetOPTIMUS and Lipofectamine 3000 with any number of plasmids per condition; sends the plate and its plasmids to the main text.',
         ),
     );
 

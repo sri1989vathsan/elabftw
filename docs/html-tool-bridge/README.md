@@ -124,10 +124,14 @@ a protocol (no banner and fewer than two titled sections, or nothing beyond titl
 
 ## Bundled tools (installed switched off)
 
-`src/html-tools-bundled/` holds tools that ship with the fork: the qPCR protocol builder (`qpcr.html`) and the Entry reader example (`entry-example.html`; the files in this folder are the same, a check compares them). The first time a sysadmin opens the
-tools list (Administration, HTML tools, or the panel) they are installed once into the registry, **switched off** (migration 160 keeps the list of what was installed, so a tool a sysadmin deletes is not brought back; nothing is hand-applied: a fresh clone and build seeds them). A sysadmin can
-**download the HTML** of any tool in Administration, HTML tools (the arrow button; for a tool that is off it is the only way to open it, as a file, never run) and reads it before ticking Enabled. A tool that is off does not exist for anybody else: it is not listed, cannot be
-starred or opened, and its address answers 404. `extras/*.html` are not tools of their own (they are the button blocks that `add-bridge.py` appends to the tools they belong to), so they are not bundled.
+`src/html-tools-bundled/` holds the tools that ship with the fork: the qPCR protocol builder (`qpcr.html`, the same file as in this folder), the Lentivirus Production & Transduction tool (`lentivirus.html`, with `extras/lenti-plates.html` and the pick bridge applied) and the
+Transfection Batch Calculator (`transfection.html`, with `extras/transfection-plate.html` and `extras/transfection-inventory.html` applied). The `extras/*.html` files are the button blocks that `add-bridge.py` appends; they are not tools of their own, so the finished
+tools are what is bundled. Test-only files (`entry-example.html`, `pick-bridge.html`, `tests/manual/html-tool-bridge-driver.html`) are not shipped. The first time a sysadmin opens the tools list (Administration, HTML tools, or the panel) the bundled tools are installed once into the registry,
+**switched off** (migration 160 keeps the list of what was installed, so a tool a sysadmin deletes is not brought back; nothing is hand-applied: a fresh clone and build seeds them). A sysadmin can **download the HTML** of any tool in Administration, HTML tools (the arrow button; for a tool
+that is off it is the only way to open it, as a file, never run) and reads it before ticking Enabled. A tool that is off does not exist for anybody else: it is not listed, cannot be starred or opened, and its address answers 404.
+
+What the bundled tools send: every one has the pick bridge (**Pick → eLabFTW**, **Selection → eLabFTW**), a **Protocol → eLabFTW** button that appears only where the page has numbered steps (the headings, steps and tables of the open tab as one `insert-protocol`: real headings, flat numbered steps that continue 1 to N, tables with a header row), and
+their own plate buttons. In the transfection calculator a condition can have any number of plasmids (**＋ Add plasmid**, ✕ to remove), each with its name, stock concentration and amount (%); they all go into the calculation and the plate table sent to the text has a **Plasmids (amount %)** column. Everything the tools send waits for **Insert at cursor**.
 
 ## The other tools: the pick bridge
 

@@ -134,6 +134,38 @@
       run();
     });
   };
+  // ── Protocol → eLabFTW: only shown when the page has numbered steps (.step); the headings, steps and tables of the open tab go as one insert-protocol ──
+  var proto=document.createElement('button'); proto.type='button'; proto.textContent='Protocol → eLabFTW';
+  proto.title='Insert the protocol of this tab (headings, numbered steps, tables) into the main text'; proto.style.display='none';
+  bar.insertBefore(proto,pick);
+  function visible(el){ return !!(el.offsetWidth||el.offsetHeight||el.getClientRects().length); }
+  function protocolSections(){
+    var root=document.querySelector('.tab-panel.active')||document.body;
+    if(!root.querySelector('.step')) return null;
+    var h1=document.querySelector('h1'), out=[{type:'title',text:clean((h1&&h1.innerText)||document.title).slice(0,200)||'Protocol',meta:[]}];
+    var HEAD=/(^|[-_ ])(day|phase|section|stage|title|subtitle|heading|head)([-_ ]|$)/i, n=0, last='';
+    root.querySelectorAll('h1,h2,h3,h4,[class],table').forEach(function(el){
+      if(el.closest('#elabPick')||!visible(el)) return;
+      if(el.matches('.step')){ var t=el.querySelector('.step-text'); var txt=clean((t||el).innerText); if(txt){ n++; out.push({type:'step',number:n,text:txt.slice(0,2000)}); } return; }
+      if(el.closest('.step')) return;
+      if(el.tagName==='TABLE'){
+        if(/plate/i.test(el.className)||el.closest('[class*="plate"]')) return;
+        var m=fromTable(el); if(m.columns.length&&m.rows.length) out.push({type:'table',caption:m.caption,columns:m.columns,rows:m.rows}); return;
+      }
+      if(el.closest('table')) return;
+      if(/^H[1-4]$/.test(el.tagName)||(typeof el.className==='string'&&HEAD.test(el.className))){
+        if(el.querySelector('.step,table,input,select,button')) return;
+        var h=clean(el.innerText); if(h&&h.length<=90&&h!==last&&!(h1&&el===h1)){ out.push({type:'heading',text:h}); last=h; }
+      }
+    });
+    return n>0?out:null;
+  }
+  function protoShow(){ proto.style.display=(document.querySelector('.step')&&protocolSections())?'':'none'; }
+  setInterval(protoShow,1500); protoShow();
+  proto.addEventListener('click',function(){
+    var sections=protocolSections();
+    if(sections){ post({type:'insert-protocol',sections:sections}); say('Protocol sent — press Insert at cursor above the tool'); } else say('No protocol on this tab');
+  });
   window.elabftwSend=send;   // tool-specific buttons use this
   window.elabftwNote=say;
 })();
