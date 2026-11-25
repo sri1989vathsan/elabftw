@@ -298,6 +298,9 @@ async function browserPart() {
     await api(chrome, 'PATCH', `html_tools/${example.id}`, { bookmarked: 0 });
 
     // the example tool, clicked through inside its frame (an isolated world sees the sandboxed document)
+    // a fresh page and a fresh list (the list of the page above was loaded before the star, hide and contrast steps changed it)
+    await chrome.nav(`${base}/experiments.php?mode=edit&id=${expId}`);
+    await chrome.js(`document.getElementById('htmlToolsPanelOpener').click(); for (let i = 0; i < 120 && ![...document.querySelectorAll('.html-tool-card-title')].some(x => x.textContent.trim() === 'Entry reader (check)'); i++) await new Promise(r => setTimeout(r, 500)); return 1`);
     await chrome.js(`document.querySelectorAll('.html-tool-card').forEach(card => { if (card.querySelector('.html-tool-card-title').textContent.trim() === 'Entry reader (check)') card.querySelector('button').click(); }); return 1`);
     await sleep(2500);
     // the sandboxed tool frame is a debugging target of its own (see attachFrame in cdp-lib.js)
