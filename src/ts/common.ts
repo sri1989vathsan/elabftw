@@ -2282,6 +2282,23 @@ on('toggle-field-more', (el: HTMLElement) => {
   el.textContent = (open ? el.dataset.less : el.dataset.more) ?? '';
 });
 
+// Goals / Conclusion / Notes boxes on the edit page grow with their text, so a long value is never hidden behind a scrollbar
+function growSummaryBox(box: HTMLTextAreaElement): void {
+  box.style.height = 'auto';
+  box.style.height = `${box.scrollHeight + 2}px`;
+}
+function growSummaryBoxes(): void {
+  document.querySelectorAll<HTMLTextAreaElement>('.entity-summary-edit textarea').forEach(growSummaryBox);
+}
+document.addEventListener('input', (event) => {
+  const box = event.target;
+  if (box instanceof HTMLTextAreaElement && box.closest('.entity-summary-edit')) {
+    growSummaryBox(box);
+  }
+});
+window.addEventListener('load', growSummaryBoxes);
+window.addEventListener('resize', growSummaryBoxes);
+
 on('create-entity', async (el: HTMLElement, event: Event) => {
   event.preventDefault();
   const form = document.getElementById('createNewForm') as HTMLFormElement;

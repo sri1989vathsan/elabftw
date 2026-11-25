@@ -1440,8 +1440,22 @@ tr:first-child td {
     padding-top: 0.1rem;
   }
 
-  &.is-open .fx-field-text {
+  &.is-open .fx-field-text,
+  &[data-fx-full] .fx-field-text {
     max-height: none;
+    overflow: visible;
+  }
+
+  // print: a clamped block prints in full
+  @media print {
+    .fx-field-text {
+      max-height: none;
+      overflow: visible;
+    }
+
+    .fx-field-more {
+      display: none;
+    }
   }
 
   .fx-line {
@@ -11142,6 +11156,7 @@ div > .sticky-navbar {
 }
 
 .pmc-section-text {
+  overflow-wrap: anywhere;
   white-space: pre-line;
 }
 
