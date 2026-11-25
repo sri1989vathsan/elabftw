@@ -157,6 +157,7 @@ final class CustomMigrationRunner
         '156_orders_autocollect_on_sheet.sql',
         '157_team_feature_toggles.sql',
         '158_notification_category_range.sql',
+        '159_html_tool_user_prefs.sql',
     );
 
     private Db $Db;

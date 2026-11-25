@@ -97,14 +97,17 @@ final class HtmlTools extends AbstractRest
         $sql = sprintf(
             'SELECT h.id, h.name, h.description, h.version, h.entrypoint, h.enabled,
                 h.uploaded_by, h.created_at, h.updated_at,
-                TRIM(CONCAT(u.firstname, " ", u.lastname)) AS uploaded_by_name
+                TRIM(CONCAT(u.firstname, " ", u.lastname)) AS uploaded_by_name,
+                COALESCE(p.bookmarked, 0) AS bookmarked, COALESCE(p.hidden, 0) AS hidden
             FROM html_tools AS h
             LEFT JOIN users AS u ON (u.userid = h.uploaded_by)
+            LEFT JOIN custom_html_tool_user_prefs AS p ON (p.tool_id = h.id AND p.users_id = :userid)
             %s
             ORDER BY h.name ASC',
             $where,
         );
         $req = $this->Db->prepare($sql);
+        $req->bindValue(':userid', $this->requester->userData['userid'], PDO::PARAM_INT);
         $this->Db->execute($req);
         return $this->addLaunchUrls($req->fetchAll());
     }
@@ -119,13 +122,16 @@ final class HtmlTools extends AbstractRest
         $sql = sprintf(
             'SELECT h.id, h.name, h.description, h.version, h.entrypoint, h.enabled,
                 h.uploaded_by, h.created_at, h.updated_at,
-                TRIM(CONCAT(u.firstname, " ", u.lastname)) AS uploaded_by_name
+                TRIM(CONCAT(u.firstname, " ", u.lastname)) AS uploaded_by_name,
+                COALESCE(p.bookmarked, 0) AS bookmarked, COALESCE(p.hidden, 0) AS hidden
             FROM html_tools AS h
             LEFT JOIN users AS u ON (u.userid = h.uploaded_by)
+            LEFT JOIN custom_html_tool_user_prefs AS p ON (p.tool_id = h.id AND p.users_id = :userid)
             WHERE h.id = :id%s',
             $enabledRestriction,
         );
         $req = $this->Db->prepare($sql);
+        $req->bindValue(':userid', $this->requester->userData['userid'], PDO::PARAM_INT);
         $req->bindParam(':id', $this->id, PDO::PARAM_INT);
         $this->Db->execute($req);
         $tool = $req->fetch();
@@ -199,8 +205,19 @@ final class HtmlTools extends AbstractRest
     #[Override]
     public function patch(Action $action, array $params): array
     {
+        $tool = $this->readOne();
+        // a user's own star and hide: any user, enabled tools only (readOne() does not give a disabled tool to a non-sysadmin)
+        $ownKeys = array_intersect(array('bookmarked', 'hidden'), array_keys($params));
+        if ($ownKeys !== array()) {
+            if ((int) $tool['enabled'] !== 1) {
+                throw new ResourceNotFoundException();
+            }
+            $this->saveUserPrefs($params, (int) $tool['bookmarked'], (int) $tool['hidden']);
+            if (array_diff(array_keys($params), array('bookmarked', 'hidden', 'action')) === array()) {
+                return $this->readOne();
+            }
+        }
         $this->requester->isSysadminOrExplode();
-        $this->readOne();
         $updates = array();
         $bindings = array();
         if (array_key_exists('name', $params)) {
@@ -230,6 +247,31 @@ final class HtmlTools extends AbstractRest
         }
         $this->Db->execute($req);
         return $this->readOne();
+    }
+
+    /** Writes this user's star and hide of the tool; both off removes the row. */
+    private function saveUserPrefs(array $params, int $bookmarked, int $hidden): void
+    {
+        if (array_key_exists('bookmarked', $params)) {
+            $bookmarked = (int) ((bool) $params['bookmarked']);
+        }
+        if (array_key_exists('hidden', $params)) {
+            $hidden = (int) ((bool) $params['hidden']);
+        }
+        if ($bookmarked === 0 && $hidden === 0) {
+            $req = $this->Db->prepare('DELETE FROM custom_html_tool_user_prefs WHERE users_id = :userid AND tool_id = :id');
+        } else {
+            $req = $this->Db->prepare(
+                'INSERT INTO custom_html_tool_user_prefs (users_id, tool_id, bookmarked, hidden)
+                VALUES (:userid, :id, :bookmarked, :hidden)
+                ON DUPLICATE KEY UPDATE bookmarked = VALUES(bookmarked), hidden = VALUES(hidden)',
+            );
+            $req->bindValue(':bookmarked', $bookmarked, PDO::PARAM_INT);
+            $req->bindValue(':hidden', $hidden, PDO::PARAM_INT);
+        }
+        $req->bindValue(':userid', $this->requester->userData['userid'], PDO::PARAM_INT);
+        $req->bindValue(':id', $this->id, PDO::PARAM_INT);
+        $this->Db->execute($req);
     }
 
     #[Override]

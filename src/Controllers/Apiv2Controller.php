@@ -567,6 +567,8 @@ final class Apiv2Controller extends AbstractApiController
 
         if (($this->Model instanceof HtmlTools)
             && $this->Request->getMethod() !== Request::METHOD_GET
+            // a PATCH may carry a user's own star or hide of a tool (bookmarked, hidden); HtmlTools::patch() asks for a sysadmin for everything else
+            && $this->Request->getMethod() !== Request::METHOD_PATCH
             && !$this->requester->isSysadmin()) {
             throw new IllegalActionException('Only a sysadmin can manage HTML tools.');
         }
