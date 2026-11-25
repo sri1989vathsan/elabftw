@@ -6435,7 +6435,7 @@ export function openSpreadsheetModal(
       const warning = document.createElement('div');
       warning.className = 'text-danger mt-1';
       const confirmLabel = document.createElement('label');
-      confirmLabel.className = 'd-block mt-1 mb-0';
+      confirmLabel.className = 'mt-1 mb-0';
       const confirmBox = document.createElement('input');
       confirmBox.type = 'checkbox';
       confirmBox.className = 'mr-1';
@@ -6453,7 +6453,7 @@ export function openSpreadsheetModal(
         warning.textContent = lost > 0
           ? `${lost} filled cell${lost === 1 ? '' : 's'} would not fit on this plate and would be removed. Pick a bigger plate or tick the box.`
           : '';
-        confirmLabel.hidden = lost === 0;
+        confirmLabel.style.display = lost === 0 ? 'none' : 'block';
         if (lost === 0) confirmBox.checked = false;
         convertBtn.disabled = lost > 0 && !confirmBox.checked;
       };
