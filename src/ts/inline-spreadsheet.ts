@@ -1256,6 +1256,78 @@ export function createWellPlateSpreadsheetData(wells: number): SpreadsheetData {
   };
 }
 
+/** What converting a plain spreadsheet into a well plate would do: the size of its data and which plate sizes hold it. */
+export interface PlateConversionPlan {
+  usedRows: number;
+  usedCols: number;
+  filled: number;
+  /** The smallest plate that holds all the data, or the biggest plate when none does. */
+  recommended: number;
+  fits: boolean;
+}
+
+function usedExtent(data: AOA): { rows: number; cols: number; filled: number } {
+  let rows = 0;
+  let cols = 0;
+  let filled = 0;
+  data.forEach((row, rowIndex) => (row ?? []).forEach((value, colIndex) => {
+    if (value === '' || value === null || value === undefined) return;
+    filled++;
+    rows = Math.max(rows, rowIndex + 1);
+    cols = Math.max(cols, colIndex + 1);
+  }));
+  return { rows, cols, filled };
+}
+
+export function planPlateConversion(source: SpreadsheetData): PlateConversionPlan {
+  const { rows, cols, filled } = usedExtent(source.data);
+  const holds = WELL_PLATE_PRESETS.filter(preset => preset.rows >= rows && preset.cols >= cols);
+  const best = holds[0] ?? WELL_PLATE_PRESETS[WELL_PLATE_PRESETS.length - 1];
+  return { usedRows: rows, usedCols: cols, filled, recommended: best.wells, fits: holds.length > 0 };
+}
+
+/** How many filled cells a plate of this size cannot hold (they are cut off when converting). */
+export function plateConversionLoss(source: SpreadsheetData, wells: number): number {
+  const preset = WELL_PLATE_PRESETS.find(candidate => candidate.wells === wells);
+  if (!preset) return 0;
+  let lost = 0;
+  source.data.forEach((row, rowIndex) => (row ?? []).forEach((value, colIndex) => {
+    if (value === '' || value === null || value === undefined) return;
+    if (rowIndex >= preset.rows || colIndex >= preset.cols) lost++;
+  }));
+  return lost;
+}
+
+/**
+ * A plain spreadsheet as a well plate: the cell in row r, column c becomes the well in plate row r (A, B, ...) and
+ * plate column c (1, 2, ...), so formulas keep working. Values and cell formatting that fit stay; anything outside
+ * the plate is cut off (plateConversionLoss says how much), column widths and row heights are reset to the plate's.
+ */
+export function convertSpreadsheetToWellPlate(source: SpreadsheetData, wells: number): SpreadsheetData {
+  const plate = createWellPlateSpreadsheetData(wells);
+  const data = Array.from({ length: plate.rows }, (_, row) => Array.from({ length: plate.cols }, (__, col) => {
+    const value = source.data[row]?.[col];
+    return value === null || value === undefined ? '' : value;
+  }));
+  const cellStyles: CellStyles = {};
+  Object.entries(source.cellStyles ?? {}).forEach(([name, style]) => {
+    const at = coordinatesFromCellName(name);
+    if (at && at.row < plate.rows && at.col < plate.cols) cellStyles[name] = style;
+  });
+  return normalizeSpreadsheetData({
+    ...plate,
+    data,
+    caption: source.caption && source.caption !== '' ? source.caption : plate.caption,
+    cellStyles: Object.keys(cellStyles).length > 0 ? cellStyles : undefined,
+    appearance: source.appearance,
+    tableStyle: source.tableStyle,
+    captionStyle: source.captionStyle,
+    tableBorder: source.tableBorder,
+    // the typed contents are what the user has: show them in the sheet view rather than as an empty-looking plate
+    plateView: usedExtent(data).filled > 0 ? 'sheet' : undefined,
+  });
+}
+
 export function normalizeSpreadsheetData(candidate: Partial<SpreadsheetData>): SpreadsheetData {
   const candidateData = Array.isArray(candidate.data) ? candidate.data : [[]];
   const dataRows = candidateData.length;
@@ -3956,6 +4028,9 @@ function createOverlay(initial: SpreadsheetData, isEditing: boolean, offerPlateB
   colsInput: HTMLInputElement;
   captionInput: HTMLInputElement;
   presetSelect: HTMLSelectElement;
+  /** Standard spreadsheets only: opens the panel that turns the sheet into a well plate. */
+  convertPlateBtn: HTMLButtonElement;
+  convertPlatePanel: HTMLDivElement;
   formulaButtons: NodeListOf<HTMLButtonElement>;
   formulaFunctionSelect: HTMLSelectElement;
   formulaCellLabel: HTMLSpanElement;
@@ -4110,7 +4185,18 @@ function createOverlay(initial: SpreadsheetData, isEditing: boolean, offerPlateB
   sizeButtons.appendChild(resizeBtn);
 
   settings.append(presetSelect, rowsControl, colsControl, sizeButtons, captionInput);
+  const convertPlateBtn = document.createElement('button');
+  convertPlateBtn.type = 'button';
+  convertPlateBtn.className = 'btn btn-sm btn-outline-secondary inline-spreadsheet-convert-plate';
+  convertPlateBtn.textContent = 'Convert to well plate…';
+  convertPlateBtn.title = 'Turn this spreadsheet into a well plate: rows become A, B, C…, columns 1, 2, 3…';
+  settings.append(convertPlateBtn);
   dialog.appendChild(settings);
+  const convertPlatePanel = document.createElement('div');
+  convertPlatePanel.className = 'inline-spreadsheet-convert-plate-panel';
+  convertPlatePanel.hidden = true;
+  convertPlatePanel.style.cssText = 'margin:.4rem 0;padding:.5rem .75rem;border:1px solid #adb5bd;border-radius:.25rem;font-size:.85rem';
+  dialog.appendChild(convertPlatePanel);
 
   const appearance = normalizeAppearance(initial.appearance);
   const appearancePanel = document.createElement('details');
@@ -4794,6 +4880,8 @@ function createOverlay(initial: SpreadsheetData, isEditing: boolean, offerPlateB
     insertBtn,
     cancelBtn,
     plateBtn,
+    convertPlateBtn,
+    convertPlatePanel,
     undoBtn,
     redoBtn,
     addRowBtn,
@@ -6318,6 +6406,88 @@ export function openSpreadsheetModal(
       if (customOption) customOption.textContent = `Custom spreadsheet (${rows} × ${cols})`;
     };
 
+    // Convert to well plate: shown for sheets that are not a plate yet; the sheet as it was is kept for Undo.
+    let beforePlateConversion: SpreadsheetData | null = null;
+    const refreshConvertPlate = (): void => {
+      ui.convertPlateBtn.hidden = working.kind === 'well-plate';
+      if (working.kind === 'well-plate' && !beforePlateConversion) ui.convertPlatePanel.hidden = true;
+    };
+    const showPlateConversionPanel = (): void => {
+      const panel = ui.convertPlatePanel;
+      const source: SpreadsheetData = { ...working, data: readRawData(), cellStyles: readCellStyles() };
+      const plan = planPlateConversion(source);
+      panel.hidden = false;
+      panel.replaceChildren();
+      const text = document.createElement('div');
+      text.textContent = plan.filled === 0
+        ? 'This spreadsheet is empty, so it becomes an empty plate.'
+        : `Your data covers ${plan.usedRows} rows × ${plan.usedCols} columns. Cell A1 becomes well A1, rows become A, B, C…, columns 1, 2, 3…; contents and formatting stay.`;
+      const sizeSelect = document.createElement('select');
+      sizeSelect.className = 'form-control form-control-sm d-inline-block w-auto mr-2';
+      sizeSelect.setAttribute('aria-label', 'Plate size');
+      WELL_PLATE_PRESETS.forEach(preset => {
+        const option = document.createElement('option');
+        option.value = String(preset.wells);
+        option.textContent = `${preset.wells}-well plate (${preset.rows} × ${preset.cols})${preset.wells === plan.recommended ? ' – fits your data' : ''}`;
+        sizeSelect.append(option);
+      });
+      sizeSelect.value = String(plan.recommended);
+      const warning = document.createElement('div');
+      warning.className = 'text-danger mt-1';
+      const confirmLabel = document.createElement('label');
+      confirmLabel.className = 'd-block mt-1 mb-0';
+      const confirmBox = document.createElement('input');
+      confirmBox.type = 'checkbox';
+      confirmBox.className = 'mr-1';
+      confirmLabel.append(confirmBox, 'Cut off the cells that do not fit');
+      const convertBtn = document.createElement('button');
+      convertBtn.type = 'button';
+      convertBtn.className = 'btn btn-sm btn-primary mr-1';
+      convertBtn.textContent = 'Convert';
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'btn btn-sm btn-secondary';
+      closeBtn.textContent = 'Cancel';
+      const refresh = (): void => {
+        const lost = plateConversionLoss(source, Number(sizeSelect.value));
+        warning.textContent = lost > 0
+          ? `${lost} filled cell${lost === 1 ? '' : 's'} would not fit on this plate and would be removed. Pick a bigger plate or tick the box.`
+          : '';
+        confirmLabel.hidden = lost === 0;
+        if (lost === 0) confirmBox.checked = false;
+        convertBtn.disabled = lost > 0 && !confirmBox.checked;
+      };
+      sizeSelect.addEventListener('change', refresh);
+      confirmBox.addEventListener('change', refresh);
+      closeBtn.addEventListener('click', () => { panel.hidden = true; });
+      convertBtn.addEventListener('click', () => {
+        beforePlateConversion = source;
+        const converted = convertSpreadsheetToWellPlate(source, Number(sizeSelect.value));
+        ui.captionInput.value = converted.caption ?? '';
+        mountSpreadsheet(converted);
+        ui.presetSelect.value = `plate-${converted.plateSize}`;
+        panel.replaceChildren();
+        const done = document.createElement('span');
+        done.textContent = `Converted to a ${converted.plateSize}-well plate. Use Insert / Update to save it. `;
+        const undoConversion = document.createElement('button');
+        undoConversion.type = 'button';
+        undoConversion.className = 'btn btn-sm btn-outline-secondary';
+        undoConversion.textContent = 'Undo conversion';
+        undoConversion.addEventListener('click', () => {
+          const original = beforePlateConversion;
+          beforePlateConversion = null;
+          panel.hidden = true;
+          if (!original) return;
+          ui.captionInput.value = original.caption ?? '';
+          mountSpreadsheet(original);
+          ui.presetSelect.value = original.kind === 'notebook' ? 'notebook' : 'custom';
+        });
+        panel.append(done, undoConversion);
+      });
+      panel.append(text, sizeSelect, convertBtn, closeBtn, warning, confirmLabel);
+      refresh();
+    };
+
     const mountSpreadsheet = (spreadsheet: SpreadsheetData, keepGivenSizes = false): void => {
       // Every caller here destroys and recreates sheetContainer's entire
       // contents -- an edit still sitting in the rescue input would
@@ -6360,6 +6530,7 @@ export function openSpreadsheetModal(
       installRowResizeGuide(sheetContainer);
       ui.sheetHost.appendChild(sheetContainer);
       working = normalizeSpreadsheetData(spreadsheet);
+      refreshConvertPlate();
       const mountedAppearance = normalizeAppearance(working.appearance);
       ui.sheetHost.style.setProperty(
         '--spreadsheet-row-index-width',
@@ -7155,6 +7326,8 @@ export function openSpreadsheetModal(
     }));
 
     ui.presetSelect.addEventListener('change', () => {
+      beforePlateConversion = null;
+      ui.convertPlatePanel.hidden = true;
       const preset = spreadsheetPresetFromValue(ui.presetSelect.value);
       if (!preset) {
         // Custom: the plate size is no longer fixed, so redraw the grid with insert/delete available again.
@@ -7174,6 +7347,7 @@ export function openSpreadsheetModal(
       });
     });
 
+    ui.convertPlateBtn.addEventListener('click', showPlateConversionPanel);
     ui.resizeBtn.addEventListener('click', applyDimensions);
     [
       ui.borderWidthInput,
