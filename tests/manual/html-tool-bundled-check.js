@@ -136,7 +136,8 @@ async function browserPart() {
         await tf.eval(`(() => { const c = state.conditions[0]; state.wells['A1'] = c.id; renderAll(); [...document.querySelectorAll('#elabPick button')].find(x => /Plate/.test(x.textContent)).click(); return 1; })()`);
         await accept();
         await sleep(3000);
-        const plate = await admin.js(`const t = [...tinymce.activeEditor.getBody().querySelectorAll('table.elabftw-spreadsheet[data-spreadsheet-style="well-plate"]')].pop(); if (!t) return null; const d = JSON.parse(decodeURIComponent(escape(atob(t.getAttribute('data-spreadsheet'))))); return { columns: d.plateTable && d.plateTable.columns, a1: d.plateTable && d.plateTable.rows.A1 };`);
+        // the editor was reloaded for this tool, so the new plate goes in at the cursor, not at the end: find it by its content, not by position
+        const plate = await admin.js(`const all = [...tinymce.activeEditor.getBody().querySelectorAll('table.elabftw-spreadsheet[data-spreadsheet-style="well-plate"]')].map(t => JSON.parse(decodeURIComponent(escape(atob(t.getAttribute('data-spreadsheet')))))); const d = all.find(x => JSON.stringify(x.plateTable || {}).includes('extraPlasmid')) || all[0]; if (!d) return null; return { columns: d.plateTable && d.plateTable.columns, a1: d.plateTable && d.plateTable.rows.A1, plates: all.length };`);
         check('B17 the plate sent to the text carries the added plasmid with its amount', plate && plate.a1 && /extraPlasmid/.test(plate.a1.join(' ')) && /25%/.test(plate.a1.join(' ')) && /75%/.test(plate.a1.join(' ')), JSON.stringify(plate));
         const removed = await tf.eval(`(() => { const c = state.conditions[0]; const n = c.plasmids.length; removePlasmid(c.id, n - 1); return { n, now: c.plasmids.length }; })()`);
         check('B18 a plasmid can be removed again', removed && removed.now === removed.n - 1, JSON.stringify(removed));
