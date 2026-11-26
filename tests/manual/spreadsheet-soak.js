@@ -51,6 +51,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'fill-handle-values');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'cell-editor-idle');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'goals-conclusion-view');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'fx-text-intact');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'static-sheet-look');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
@@ -4084,6 +4085,24 @@ async function spreadsheetSoak(options = {}) {
       } finally {
         try { if (origMode) await setMode(origMode); } catch (e) { /* the test setting */ }
         try { await fetch(`/api/v2/experiments/${id}`, { method: 'DELETE', credentials: 'same-origin', headers }); } catch (e) { /* the test database is disposable */ }
+      }
+    },
+    // Goals / Notes / Conclusion lines are shown as saved: lines that start and end with r, i, g, h, t and a URL must not lose letters (the
+    // Twig trim('right') bug in fx-field.html stripped those characters). The view page is fetched and parsed; the experiment is deleted.
+    async 'fx-text-intact'() {
+      const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+      const lines = ['right light thigh', 'https://example.org/right/here.html?x=right', 'high tide, bright night', 'the list is right'];
+      const created = await fetch('/api/v2/experiments', { method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify({ title: 'FX intact soak', experiment_goal: lines.slice(0, 2).join('\n'), experiment_notes: lines[2], experiment_conclusion: lines[3] + '   ' }) });
+      const id = parseInt((created.headers.get('location') || '').split('/').pop(), 10);
+      if (!id) { fail('fx-text-intact: could not create the experiment'); return; }
+      try {
+        const html = await (await fetch(`/experiments.php?mode=view&id=${id}`, { credentials: 'same-origin' })).text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const shown = [...doc.querySelectorAll('.fx-field .fx-line:not(.fx-line-gap)')].map(e => e.textContent);
+        for (const l of lines) if (!shown.includes(l)) dataLoss.push({ context, table: 'goals and conclusion', problem: `fx-text-intact: "${l}" is not shown as saved (shown: ${JSON.stringify(shown)})` });
+        note('fx-text-intact');
+      } finally {
+        try { await fetch(`/api/v2/experiments/${id}`, { method: 'DELETE', credentials: 'same-origin', headers }); } catch (e) { /* disposable */ }
       }
     },
     // Dragging over cells: the selection follows, the fill handle lets go of the pointer meanwhile and comes back.
