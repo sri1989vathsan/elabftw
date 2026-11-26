@@ -76,7 +76,7 @@ const probe = `
         for (const wait of [0, 100]) {
           if (wait) await sleep(wait);
           const p = await chrome.js(probe);
-          const expected = await chrome.js(`return [...(document.querySelector('.tox-edit-area iframe')?.contentDocument?.querySelectorAll('table.elabftw-spreadsheet') || [])].filter(t => { const r = t.getBoundingClientRect(); const f = document.querySelector('.tox-edit-area iframe').getBoundingClientRect().top; return r.bottom + f > 150 && r.top + f < innerHeight - 40 && t.getBoundingClientRect().height > 20; }).length`);
+          const expected = await chrome.js(`return [...(document.querySelector('.tox-edit-area iframe')?.contentDocument?.querySelectorAll('table.elabftw-spreadsheet') || [])].filter(t => { const r = t.getBoundingClientRect(); const f = document.querySelector('.tox-edit-area iframe').getBoundingClientRect().top; const ifr = document.querySelector('.tox-edit-area iframe').getBoundingClientRect(); const hdr = document.querySelector('.tox-editor-header')?.getBoundingClientRect().bottom || 0; const vt = Math.max(r.top + f, ifr.top, hdr, 0), vb = Math.min(r.top + f + Math.min(r.height, 1000), innerHeight, ifr.bottom); /* a tall sheet's overlay is a frame of about 1.4 screens with its own scroll, shorter than the hidden table: only its first 1000 px count */ return vb - vt >= 40 && r.height > 20; }).length`);
           const ok = p.visible.every(v => v.disp !== 'none' && v.vis === 'visible' && Number(v.op) > 0.9 && v.onTop);
           if (!ok || p.visible.length < expected) bad.push({ dir, wait, expected, ...p });
         }
