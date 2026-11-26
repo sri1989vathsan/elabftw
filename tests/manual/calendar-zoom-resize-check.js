@@ -46,7 +46,7 @@ const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? 'PA
       await mouse('mouseReleased', x + dx, y + dy);
       await sleep(1500);
     };
-    const boxOf = (title, scroll = true) => c.js(`const el = [...document.querySelectorAll('.cal-ev')].find(e => e.textContent.includes(${JSON.stringify(title)})); if (!el) return null; if (${scroll}) el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const h = el.querySelector('.cal-resize').getBoundingClientRect(); return { top: r.top, left: r.left, width: r.width, bottom: r.bottom, handleY: h.top + h.height / 2, handleX: h.left + h.width / 2, hour: document.querySelector('.cal-line') ? document.querySelectorAll('.cal-line')[1].getBoundingClientRect().top - document.querySelectorAll('.cal-line')[0].getBoundingClientRect().top : 0 };`);
+    const boxOf = (title, scroll = true) => c.js(`const el = [...document.querySelectorAll('.cal-ev')].find(e => e.textContent.includes(${JSON.stringify(title)})); if (!el) return null; if (${scroll}) el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const h = el.querySelector('.cal-resize').getBoundingClientRect(); const body = document.querySelector('.cal-body').getBoundingClientRect(); return { top: r.top - body.top, left: r.left, width: r.width, bottom: r.bottom, handleY: h.top + h.height / 2, handleX: h.left + h.width / 2, hour: document.querySelector('.cal-line') ? document.querySelectorAll('.cal-line')[1].getBoundingClientRect().top - document.querySelectorAll('.cal-line')[0].getBoundingClientRect().top : 0 };`);
 
     const a = await mk('CALCHK week', 10, 1, 60);
     await reload();
