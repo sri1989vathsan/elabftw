@@ -18,7 +18,7 @@ const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? 'PA
 const TITLE = ('LongTitle' + 'x'.repeat(300)).slice(0, 255);
 (async () => {
   const c = await startChrome(1400, 900);
-  let expId = 0; let projId = 0;
+  let expId = 0; let projId = 0; let saved = null;
   try {
     await c.login(base, email, password);
     await c.nav(`${base}/projectmanagement.php`);
@@ -29,13 +29,14 @@ const TITLE = ('LongTitle' + 'x'.repeat(300)).slice(0, 255);
     r = await c.js(`const res = await fetch('/api/v2/todolist_projects', { method: 'POST', headers: ${hdr}, body: JSON.stringify({ name: 'Mindmap long title check' }) }); return res.status + ' ' + res.headers.get('location');`);
     projId = parseInt(r.split('/').pop(), 10);
     if (!projId) throw new Error('could not create the project: ' + r);
-    await c.js(`localStorage.setItem('pm-canvas-view', '1'); return 1`);
+    // the canvas view is remembered per user (pm-canvas-view:<user id>) as well as in the plain key: remember them, set both to 1
+    saved = await c.js(`const o = {}; for (const k of Object.keys(localStorage).filter(k => k.startsWith('pm-canvas-view'))) o[k] = localStorage.getItem(k); localStorage.setItem('pm-canvas-view', '1'); for (const k of Object.keys(o)) localStorage.setItem(k, '1'); return o`);
     await c.nav(`${base}/projectmanagement.php`);
-    await sleep(1500);
-    await c.js(`const t = [...document.querySelectorAll('button, a, [role=tab]')].find(e => e.textContent.trim().startsWith('Mindmap long title check')); if (t) t.click(); await new Promise(r => setTimeout(r, 800)); return 1`);
-    if (!await c.js(`return !!document.querySelector('.pmc-toolbar')`)) {
-      await c.js(`const b = document.querySelector('button[aria-label="Open the mind map"]'); if (b) b.click(); await new Promise(r => setTimeout(r, 1200)); return 1`);
-    }
+    // a busy machine needs time: wait for the project tab, click it, wait for the canvas toolbar
+    await c.js(`for (let i = 0; i < 60 && ![...document.querySelectorAll('.pm-project-tab')].some(e => e.textContent.trim().startsWith('Mindmap long title check')); i++) await new Promise(r => setTimeout(r, 500));
+      const t = [...document.querySelectorAll('.pm-project-tab')].find(e => e.textContent.trim().startsWith('Mindmap long title check')); if (t) t.click();
+      for (let i = 0; i < 40 && !document.querySelector('.pmc-toolbar'); i++) await new Promise(r => setTimeout(r, 500));
+      return 1`);
     await c.js(`const b = [...document.querySelectorAll('.pmc-toolbar button')].find(e => e.textContent.includes('Experiment')); b.click(); await new Promise(r => setTimeout(r, 600));
       const i = document.querySelector('.pmc-picker input[type=search]'); i.value = 'LongTitle'; i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => setTimeout(r, 1500)); return 1`);
     const m = await c.js(`const p = document.querySelector('.pmc-picker'); const row = p && [...p.querySelectorAll('.pmc-picker-row')].find(e => e.textContent.includes('LongTitle'));
@@ -51,7 +52,7 @@ const TITLE = ('LongTitle' + 'x'.repeat(300)).slice(0, 255);
   } catch (err) {
     check('the check ran to the end', false, err.message);
   } finally {
-    await c.js(`localStorage.removeItem('pm-canvas-view'); return 1`).catch(() => {});
+    if (saved) await c.js(`for (const k of Object.keys(localStorage).filter(k => k.startsWith('pm-canvas-view'))) localStorage.removeItem(k); const o = ${JSON.stringify(saved)}; for (const k of Object.keys(o)) localStorage.setItem(k, o[k]); return 1`).catch(() => {});
     if (expId) await c.js(`await fetch('/api/v2/experiments/${expId}', { method: 'DELETE' }); return 1`).catch(() => {});
     if (projId) await c.js(`await fetch('/api/v2/todolist_projects/${projId}', { method: 'DELETE' }); return 1`).catch(() => {});
     await c.close();
