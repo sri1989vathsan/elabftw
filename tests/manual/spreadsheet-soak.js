@@ -61,6 +61,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'calendar-lane-order');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('html-tool-protocol-tables'), 0, 'transfection-prep-insert');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'search-scope');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'lineage-roles-and-query');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -4497,6 +4498,51 @@ async function spreadsheetSoak(options = {}) {
         }
       } finally { frame.remove(); }
       note('search-scope');
+    },
+    // Database lineage (inventory branch only; skipped where lineage-query.php does not exist, e.g. the orders stack): parents with a role, a link
+    // without a role reads "derived", a loop is refused, the descendants list has generations, the query finds them (leaves only, role filter, depth cap)
+    // and a deleted parent is a "removed" node. API only; lineage-check.js is the page-level version.
+    async 'lineage-roles-and-query'() {
+      const table = 'lineage roles and query';
+      context = 'lineage-roles-and-query';
+      const csrf = document.querySelector('meta[name=csrf-token]').content;
+      const call = async (method, path, body) => {
+        const r = await fetch(path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf }, body: body ? JSON.stringify(body) : null });
+        let json = null; try { json = await r.json(); } catch (e) { /* no body */ }
+        return { status: r.status, loc: r.headers.get('Location'), json };
+      };
+      const modules = await call('GET', 'lineage-query.php?modules=1');
+      if (modules.status === 404 || !modules.json || !modules.json.modules || !modules.json.modules.length) { note('lineage-roles-and-query (skipped: no Database here)'); return; }
+      const ids = [];
+      const problem = text => dataLoss.push({ context, table, problem: text });
+      try {
+        const make = async title => {
+          const r = await call('POST', 'api/v2/inventory', { category: modules.json.modules[0].id, title, register: 'none' });
+          const id = Number(String(r.loc).split('/').pop());
+          if (id) ids.push(id);
+          return id;
+        };
+        const [a, b, c, d] = [await make('SOAKLIN a'), await make('SOAKLIN b'), await make('SOAKLIN c'), await make('SOAKLIN d')];
+        const link = (child, parent, role) => call('POST', 'lineage.php', { action: 'add', entry: child, parent, role });
+        await link(c, a, 'backbone'); await link(c, b, 'insert'); await link(d, c);
+        const g = (await call('GET', `lineage.php?entry=${c}`)).json;
+        const role = id => ((g.parents || []).find(p => p.id === id) || {}).role;
+        if (role(a) !== 'backbone' || role(b) !== 'insert') problem(`roles not read back (${role(a)}, ${role(b)})`);
+        if (((await call('GET', `lineage.php?entry=${d}`)).json.parents[0] || {}).role !== 'derived') problem('a link without a role is not "derived"');
+        if ((await link(a, d, 'insert')).status !== 422) problem('a loop was not refused');
+        const q = async params => ((await call('GET', 'lineage-query.php?' + new URLSearchParams(params))).json || { rows: [] });
+        const found = r => r.rows.map(x => x.id).sort((x, y) => x - y).join();
+        if (found(await q({ entry: a, direction: 'descendants' })) !== [c, d].sort((x, y) => x - y).join()) problem('query: descendants of a');
+        if (found(await q({ entry: a, direction: 'descendants', leaves: '1' })) !== String(d)) problem('query: leaves only');
+        if (found(await q({ entry: d, direction: 'ancestors', role: 'backbone' })) !== String(a)) problem('query: ancestors with role backbone');
+        if ((await q({ entry: a, direction: 'descendants', depth: '999' })).depth !== 25) problem('query: depth is not capped');
+        await call('DELETE', `api/v2/inventory/${b}`);
+        const after = (await call('GET', `lineage.php?entry=${c}`)).json;
+        if (!(after.nodes || []).some(n => n.id === b && n.state === 'removed')) problem('a deleted parent is not a removed node');
+      } finally {
+        for (const id of ids) await call('DELETE', `api/v2/inventory/${id}`).catch(() => {});
+      }
+      note('lineage-roles-and-query');
     },
     // A sheet whose formula and format bars are open, scrolled out of reach (so another sheet is the active one) and back, shows no
     // blank band where those bars were: its bars are there (a live grid), or there is no gap above the grid at all.
