@@ -38,7 +38,7 @@
 async function spreadsheetSoak(options = {}) {
   const config = {
     seed: 1, sessions: 2, randomRounds: 30, settleMs: 900, quick: false, keepTables: false,
-    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-protocol-tables', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'html-tool-switch', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'editor-toolbar-wraps', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
+    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-protocol-tables', 'html-tool-tables-have-gutter', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'html-tool-switch', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'editor-toolbar-wraps', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
     ...options,
   };
   // The scenarios below the list above are added on lines of their own, so that parallel additions to the list merge cleanly.
@@ -4595,6 +4595,82 @@ async function spreadsheetSoak(options = {}) {
       for (let i = 0; i < 12 && all() > start; i++) { tinymce.activeEditor.undoManager.undo(); await sleep(600); }
       document.getElementById('htmlToolClose').click();
       await verify('html-tool-protocol-tables: final', true);
+    },
+    // Every table a tool inserts (insert-table, and the tables of insert-protocol) is a normal grid spreadsheet: letters across the top and numbers down the side,
+    // never the notebook style (no gutter). Checked in the editor's table, in the view-page preview before the click, in the live grid after it, and in the print
+    // copy; the first row stays bold as plain cell formatting.
+    async 'html-tool-tables-have-gutter'() {
+      const driver = await openBridgeDriver();
+      if (!driver) { note('skipped-no-bridge-driver-tool'); return; }
+      const frame = () => document.getElementById('htmlToolIframe');
+      const body = () => tinymce.activeEditor.getBody();
+      const sheetsNow = () => [...body().querySelectorAll('table.elabftw-spreadsheet[data-spreadsheet]')];
+      const start = sheetsNow().length;
+      context = 'html-tool-tables-have-gutter';
+      const offers = [
+        ['insert-table', { caption: 'gutter table', columns: ['Name', 'Value'], rows: [['a', '1'], ['b', '2'], ['c', '3']] }],
+        ['insert-protocol', { sections: [{ type: 'title', text: 'Gutter protocol' }, { type: 'table', caption: 'Mix', columns: ['Component', 'Volume'], rows: [['water', '5'], ['buffer', '2']] }] }],
+      ];
+      let id = 0;
+      for (const [type, payload] of offers) {
+        const before = sheetsNow().length;
+        frame().contentWindow.postMessage({ drive: 1, id: `soak-gut-${++id}`, type, payload }, '*');
+        await sleep(1500);
+        const bar = document.getElementById('htmlToolInsertBar');
+        if (!bar || bar.hidden) { dataLoss.push({ context, where: 'bridge', problem: `${type}: the offer is not shown in the bar` }); continue; }
+        bar.querySelector('[data-action="insert"]').click();
+        for (let i = 0; i < 80 && sheetsNow().length === before; i++) await sleep(250);
+        await sleep(800);
+      }
+      const made = sheetsNow().slice(start);
+      if (made.length < 2) dataLoss.push({ context, where: 'editor', problem: `only ${made.length} tool table(s) were inserted, wanted 2` });
+      const gutterOf = (root, label) => {
+        const ws = root && root.querySelector('.jss_worksheet');
+        if (!ws) return `${label}: no grid`;
+        const letters = [...ws.querySelectorAll('thead td[data-x]')].map(td => td.textContent.trim());
+        const numbers = [...ws.querySelectorAll('tbody td.jss_row[data-y]')].map(td => td.textContent.trim());
+        if (letters[0] !== 'A' || letters[1] !== 'B') return `${label}: column letters are ${JSON.stringify(letters)}`;
+        if (numbers[0] !== '1' || numbers[1] !== '2') return `${label}: row numbers are ${JSON.stringify(numbers)}`;
+        return null;
+      };
+      for (const table of made) {
+        const uid = table.dataset.elabftwSpreadsheetUid;
+        const name = `${table.querySelector('caption')?.textContent || 'table'}`;
+        // 1. the stored table in the editor
+        const coordinate = [...table.querySelectorAll('thead th.spreadsheet-coordinate')].map(th => th.textContent.trim());
+        if (table.dataset.spreadsheetStyle !== 'standard') dataLoss.push({ context, table: name, problem: `style is ${table.dataset.spreadsheetStyle}, wanted standard` });
+        if (coordinate[1] !== 'A' || coordinate[2] !== 'B' || table.querySelector('tbody th.spreadsheet-coordinate')?.textContent.trim() !== '1') dataLoss.push({ context, table: name, problem: `stored table has no A/B/C and 1/2/3 gutter (${JSON.stringify(coordinate)})` });
+        const firstRow = [...table.querySelectorAll('tbody tr:first-child td')];
+        if (firstRow.length < 2 || !firstRow.every(td => parseInt(getComputedStyle(td).fontWeight, 10) >= 600)) dataLoss.push({ context, table: name, problem: 'the first row is not bold' });
+        // 2. the preview a reload (view page) shows before the click, then the live grid after it
+        const previewProblem = await withPreview(uid, host => gutterOf(host, 'preview before click'));
+        if (previewProblem) dataLoss.push({ context, table: name, problem: previewProblem });
+        const overlay = await live(uid);
+        const liveProblem = gutterOf(overlay, 'live grid after click');
+        if (liveProblem) dataLoss.push({ context, table: name, problem: liveProblem });
+        const after = await withPreview(uid, host => gutterOf(host, 'preview after click'));
+        if (after) dataLoss.push({ context, table: name, problem: after });
+      }
+      // 3. the print copy keeps the gutter column (one more column than the data) and the header row
+      const modeBefore = document.body.dataset.sheetsMode;
+      document.body.dataset.sheetsMode = 'fit';
+      window.dispatchEvent(new Event('beforeprint'));
+      await sleep(300);
+      try {
+        const copies = [...document.querySelectorAll('.print-sheet-copy')].filter(copy => /gutter table|Mix/.test(copy.textContent) || /water|Name/.test(copy.textContent));
+        if (copies.length < 1) dataLoss.push({ context, where: 'print', problem: 'no print copy of a tool table was made' });
+        copies.forEach(copy => {
+          const cols = copy.querySelectorAll('table > colgroup > col').length;
+          if (cols !== 3) dataLoss.push({ context, where: 'print', problem: `print copy has ${cols} columns, wanted 3 (gutter + 2 data)` });
+          if (!copy.querySelector('table > thead')) dataLoss.push({ context, where: 'print', problem: 'print copy has no <thead>' });
+        });
+      } finally {
+        window.dispatchEvent(new Event('afterprint'));
+        if (modeBefore === undefined) delete document.body.dataset.sheetsMode; else document.body.dataset.sheetsMode = modeBefore;
+      }
+      for (let i = 0; i < 14 && sheetsNow().length > start; i++) { tinymce.activeEditor.undoManager.undo(); await sleep(600); }
+      document.getElementById('htmlToolClose').click();
+      await verify('html-tool-tables-have-gutter: final', true);
     },
     // Opening a tool beside the text and closing it must leave the page as it was: the sticky toolbar of the editor docks at the same place, the page is as wide.
     async 'html-tool-layout-restored'() {

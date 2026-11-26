@@ -99,15 +99,16 @@ export function tableFromMessage(message: Raw, { emptySpreadsheetData, colLabel 
   const columns = message.columns.map(column => text(column, 120)).slice(0, 100);
   const rows = message.rows.slice(0, 399).map(row => (Array.isArray(row) ? row.map(cell => text(cell, 2000)).slice(0, 100) : []));
   const width = Math.max(columns.length, ...rows.map(row => row.length), 1);
-  // header: true (used by insert-protocol) makes the first row a real header row (a data table) and sizes the columns to what they hold
-  const header = message.header === true;
-  const sheet = emptySpreadsheetData(width, rows.length + 1, header ? 'notebook' : 'standard', typeof message.caption === 'string' ? message.caption.slice(0, 120) : '');
+  // header: true (used by insert-protocol) formats the first row as a header (bold on a light band) and sizes the columns to what they hold;
+  // the sheet is always the normal grid (letters across the top, numbers down the side), never the notebook style
+  const header = message.header === true || columns.some(column => column !== '');
+  const sheet = emptySpreadsheetData(width, rows.length + 1, 'standard', typeof message.caption === 'string' ? message.caption.slice(0, 120) : '');
   sheet.data[0] = Array.from({ length: width }, (_, col) => columns[col] ?? '');
   rows.forEach((row, index) => {
     sheet.data[index + 1] = Array.from({ length: width }, (_, col) => row[col] ?? '');
   });
   if (header) {
-    // the header row is bold on a light band, in the editor and in the view (the grid shows the first row as an ordinary row otherwise)
+    // the header row is bold on a light band as plain cell formatting, in the editor and in the view
     sheet.cellStyles = Object.fromEntries(Array.from({ length: width }, (_, col) => [`${colLabel(col)}1`, 'font-weight:700;background-color:#e9ecef;color:#212529']));
     sheet.colWidths = Object.fromEntries(Array.from({ length: width }, (_, col) => {
       const longest = Math.max(...sheet.data.map(row => String(row[col] ?? '').length));
