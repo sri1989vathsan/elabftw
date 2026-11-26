@@ -8036,6 +8036,11 @@ body.html-tool-workspace-open:not(.html-tool-workspace-is-maximized) .inline-spr
 }
 
 /* The scroll bars of the sheets in the text are thin and quiet, like the one of the popup, instead of the thick system bars */
+/* The library lays the scrolling box out as inline-block, which left a strip of 8.6 px (the text line's descender) under every sheet in the text */
+.elabftw-spreadsheet-readonly-grid .jss_content {
+  display: block;
+}
+
 .elabftw-spreadsheet-readonly-grid .jss_content {
   scrollbar-color: color-mix(in srgb, currentColor 35%, transparent) transparent;
   scrollbar-width: thin;
@@ -12593,6 +12598,9 @@ $not-sheet-view: ":not([data-spreadsheet*='\"plateView\":\"sheet\"']):not([data-
       cursor: default;
       margin: 0;
       max-width: none;
+      // as wide as the columns need (the saved widths, and the fitted ones), not squeezed to the page
+      min-width: max-content !important; /* stylelint-disable-line declaration-no-important */
+      width: auto !important; /* stylelint-disable-line declaration-no-important */
 
       &:hover {
         outline: none;
@@ -12638,6 +12646,18 @@ $not-sheet-view: ":not([data-spreadsheet*='\"plateView\":\"sheet\"']):not([data-
     td.elabftw-fit-col {
       max-width: 360px;
       white-space: nowrap;
+
+      // the grid fits a column to its text plus 12 px of room (measureNaturalCellWidth)
+      &::after {
+        content: '';
+        display: inline-block;
+        width: 13px;
+      }
+    }
+
+    // a sized column keeps its saved width however long its text is (the text wraps), so its cells do not ask for more
+    td:not(.elabftw-fit-col) {
+      width: 1px;
     }
 
     > thead > tr > .spreadsheet-coordinate:not(:first-child) {
