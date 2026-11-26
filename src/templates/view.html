@@ -141,6 +141,11 @@
   {% include 'links.html' %}
 {% endif %}
 
+{# the lineage of an experiment or a resource: its parents and daughters, added by hand #}
+{% if Entity.entityType.value in ['experiments', 'items'] and not App.isAnonymous() %}
+  {% include 'lineage.html' %}
+{% endif %}
+
 <section id='extraFieldsSection'>
 {# METADATA view #}
 {% set formattedMetadata = Entity.entityData.metadata ? Entity.entityData.metadata|formatMetadata(Entity.entityType.value == 'inventory') : '' %}

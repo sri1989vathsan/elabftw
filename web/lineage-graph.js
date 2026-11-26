@@ -105,7 +105,7 @@
           y: top + row * (o.boxHeight + o.gapY),
           w: o.boxWidth,
           h: o.boxHeight,
-          subtitle: key < 0 ? ROLE_LABELS[roleOf(node)] : (node.state === 'removed' ? 'removed' : node.state === 'hidden' ? 'no access' : node.category || ''),
+          subtitle: key < 0 && o.showRoles !== false ? ROLE_LABELS[roleOf(node)] : (node.state === 'removed' ? 'removed' : node.state === 'hidden' ? 'no access' : node.category || ''),
         };
         boxes.push(box);
         byId[node.id] = box;

@@ -14,6 +14,12 @@
   }
   const entryId = Number(holder.dataset.entry);
   const csrf = holder.dataset.csrf || '';
+  // the Database (default), or experiments / items (resources): their parents are plain "derived from" links, with no role, and they are found
+  // and opened on their own pages
+  const kind = holder.dataset.kind || 'inventory';
+  const withRoles = kind === 'inventory';
+  const kinds = { inventory: { page: 'registry.php', api: 'inventory' }, experiments: { page: 'experiments.php', api: 'experiments' }, items: { page: 'database.php', api: 'items' } };
+  const kindQuery = withRoles ? '' : '&kind=' + kind;
   const svgNs = 'http://www.w3.org/2000/svg';
   let data = null;
   let selected = entryId;
@@ -40,11 +46,11 @@
   }
 
   const viewUrl = function (id) {
-    return 'registry.php?mode=view&id=' + id;
+    return kinds[kind].page + '?mode=view&id=' + id;
   };
 
   async function load() {
-    const response = await fetch('lineage.php?entry=' + entryId, { credentials: 'same-origin' });
+    const response = await fetch('lineage.php?entry=' + entryId + kindQuery, { credentials: 'same-origin' });
     if (!response.ok) {
       throw new Error('The lineage could not be loaded (' + response.status + ').');
     }
@@ -53,7 +59,7 @@
   }
 
   async function change(action, child, parent, role) {
-    const response = await fetch('lineage.php', {
+    const response = await fetch('lineage.php' + (withRoles ? '' : '?kind=' + kind), {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf },
@@ -104,6 +110,7 @@
     const results = element('div', 'lineage-results');
     results.hidden = true;
     const role = roleSelect('derived');
+    role.hidden = !withRoles;
     let timer = 0;
     input.addEventListener('input', function () {
       window.clearTimeout(timer);
@@ -113,11 +120,17 @@
         return;
       }
       timer = window.setTimeout(async function () {
-        // registry-links.php finds the entries of the lab Database and the ones of the user that are not registered yet (my entries), which the list API hides
-        const response = await fetch('registry-links.php?search=' + encodeURIComponent(term), { credentials: 'same-origin' });
-        const entries = response.ok ? ((await response.json()).entries || []).map(function (entry) {
-          return { id: Number(entry.id), title: entry.title, category_title: entry.module };
-        }) : [];
+        let entries = [];
+        if (kind === 'inventory') {
+          // registry-links.php finds the entries of the lab Database and the ones of the user that are not registered yet (my entries), which the list API hides
+          const response = await fetch('registry-links.php?search=' + encodeURIComponent(term), { credentials: 'same-origin' });
+          entries = response.ok ? ((await response.json()).entries || []).map(function (entry) {
+            return { id: Number(entry.id), title: entry.title, category_title: entry.module };
+          }) : [];
+        } else {
+          const response = await fetch('api/v2/' + kinds[kind].api + '?limit=10&q=' + encodeURIComponent(term), { credentials: 'same-origin' });
+          entries = response.ok ? await response.json() : [];
+        }
         results.textContent = '';
         entries.filter(function (entry) {
           return !makesLoop(entry.id);
@@ -137,13 +150,17 @@
         results.hidden = false;
       }, 250);
     });
-    wrap.append(element('span', 'text-muted', label), input, element('span', 'text-muted', 'as'), role, results);
+    wrap.append(element('span', 'text-muted', label), input);
+    if (withRoles) {
+      wrap.append(element('span', 'text-muted', 'as'), role);
+    }
+    wrap.append(results);
     return wrap;
   }
 
   async function detailsOf(id) {
     if (!detailsCache[id]) {
-      const response = await fetch('lineage.php?details=' + id, { credentials: 'same-origin' });
+      const response = await fetch('lineage.php?details=' + id + kindQuery, { credentials: 'same-origin' });
       detailsCache[id] = response.ok ? await response.json() : null;
     }
     return detailsCache[id];
@@ -172,7 +189,7 @@
           body.textContent = 'The details could not be loaded.';
           return;
         }
-        [['Type', details.type || '-'], ['Location', details.places.length ? details.places.join('; ') : 'not stored'], ['Notes', details.notes || '-']].forEach(function (pair) {
+        [['Type', details.type || '-']].concat(withRoles ? [['Location', details.places.length ? details.places.join('; ') : 'not stored']] : [], [['Notes', details.notes || '-']]).forEach(function (pair) {
           const line = element('div');
           line.append(element('span', 'lineage-strip-key', pair[0]), document.createTextNode(pair[1]));
           body.append(line);
@@ -197,7 +214,10 @@
         selected = entryId;
         change('remove', entryId, direct.id);
       });
-      actions.append(element('span', 'text-muted', 'Role'), role, remove);
+      if (withRoles) {
+        actions.append(element('span', 'text-muted', 'Role'), role);
+      }
+      actions.append(remove);
     } else if (daughter && (daughter.canWrite || daughter.state !== 'ok')) {
       const remove = element('button', 'btn btn-sm btn-secondary', 'Remove this link');
       remove.type = 'button';
@@ -212,7 +232,7 @@
   }
 
   function graph() {
-    const picture = G.layout(data.nodes, data.links, data.roles || {}, entryId);
+    const picture = G.layout(data.nodes, data.links, data.roles || {}, entryId, withRoles ? undefined : { showRoles: false });
     const scroller = element('div', 'lineage-graph');
     const canvas = svg('svg', { width: picture.width, height: picture.height, viewBox: '0 0 ' + picture.width + ' ' + picture.height, role: 'img', 'aria-label': 'Lineage graph' });
     canvas.setAttribute('class', 'lineage-svg');
@@ -266,7 +286,7 @@
     }
     const table = element('table', 'lineage-table');
     const head = element('tr');
-    ['Generation', 'Entry', 'Module'].forEach(function (name) {
+    ['Generation', 'Entry', withRoles ? 'Module' : 'Category'].forEach(function (name) {
       head.append(element('th', '', name));
     });
     table.append(head);
@@ -332,7 +352,7 @@
     const message = element('p', 'lineage-message');
     root.append(graph(), strip(), bar, form, message);
     if (data.parents.length === 0) {
-      root.append(element('p', 'text-muted mb-1', 'No parent yet: use Add parent to say what this entry was made from.'));
+      root.append(element('p', 'text-muted mb-1', withRoles ? 'No parent yet: use Add parent to say what this entry was made from.' : 'No parent yet: use Add parent to say what this entry repeats, follows up or was made from.'));
     }
     if (listOpen) {
       root.append(descendantsList());

@@ -55,6 +55,10 @@ check('removed and hidden entries get a plain subtitle on the daughter side', ()
   const l = G.layout([nodes[0], { id: 7, title: 'Removed item', state: 'removed' }, { id: 8, title: 'Item you cannot read', state: 'hidden' }], [[7, 5], [8, 5]], {}, 5);
   assert.deepStrictEqual([7, 8].map(id => l.boxes.find(b => b.id === id).subtitle), ['removed', 'no access']);
 });
+check('experiments and resources: parents show their category, not a role', () => {
+  const l = G.layout(nodes, links, roles, 5, { showRoles: false });
+  assert.deepStrictEqual([10, 11].map(id => l.boxes.find(b => b.id === id).subtitle), ['Plasmids', 'Plasmids']);
+});
 check('table text: tab separated and CSV with quotes', () => {
   const rows = [{ title: 'a "x", b', module: 'Plasmids', depth: 2, role: 'backbone', path: [{ title: 'p' }, { title: 'a' }] }];
   assert.strictEqual(G.tableText(rows, '\t').split('\n')[1], 'a "x", b\tPlasmids\t2\tBackbone\tp > a');

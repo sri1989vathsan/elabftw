@@ -205,6 +205,11 @@
 
 {% include 'links.html' %}
 
+{# the lineage of an experiment or a resource: its parents and daughters, added by hand #}
+{% if Entity.entityType.value in ['experiments', 'items'] %}
+  {% include 'lineage.html' %}
+{% endif %}
+
 {# EXTRA FIELDS (registry entries have them above the main text) #}
 {% if not registryEntry %}
 {# EXTRA FIELDS #}
