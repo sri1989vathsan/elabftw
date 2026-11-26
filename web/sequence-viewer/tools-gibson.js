@@ -163,8 +163,8 @@
         genbank: function (fileName) {
           return window.bioParsers.jsonToGenbank(Object.assign({}, product, { name: fileName, circular: true, primers: {}, parts: {}, translations: {} }));
         },
-        parents: [v].concat(chosen).map(function (item) {
-          return { id: item.id, name: item.name };
+        parents: [v].concat(chosen).map(function (item, index) {
+          return { id: item.id, name: item.name, role: index === 0 ? 'backbone' : 'insert' };
         }),
       });
     });

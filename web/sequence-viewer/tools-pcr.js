@@ -134,7 +134,7 @@
    * from (lineage) and the primers that make it (attached). Used by the products of the PCR and of the cloning tools.
    *
    * @param {Element} card where the form goes
-   * @param {{name: string, genbank: function(string): string, parents: number[], parentLabel: string, primers: object[], primersLabel: string, saveLabel: string}} spec
+   * @param {{name: string, genbank: function(string): string, parents: number[], parentRole: string, parentLabel: string, primers: object[], primersLabel: string, saveLabel: string}} spec
    *   genbank(fileName) returns the text of the file, primers are entries of the Database ({id}) to attach
    */
   function saveEntryForm(card, spec) {
@@ -261,7 +261,7 @@
         }
         if (parentBox.checked) {
           for (const parentId of spec.parents) {
-            await fetch('../lineage.php', { method: 'POST', credentials: 'same-origin', headers: headers, body: JSON.stringify({ action: 'add', entry: id, parent: parentId }) });
+            await fetch('../lineage.php', { method: 'POST', credentials: 'same-origin', headers: headers, body: JSON.stringify({ action: 'add', entry: id, parent: parentId, role: spec.parentRole || undefined }) });
           }
         }
         if (primersBox.checked) {
@@ -336,6 +336,7 @@
         return genbankOf(item, editor.getState().sequenceData, fileName, names);
       },
       parents: context.entryId ? [context.entryId] : [],
+      parentRole: 'template',
       parentLabel: 'Made from this plasmid',
       primers: [byBases[item.forward.primer], byBases[item.reverse.primer]],
       primersLabel: 'Attach the two primers to it',

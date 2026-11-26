@@ -183,7 +183,7 @@
       for (const parent of spec.parents || []) {
         const parentId = entryOfDoc(parent.id);
         if (parentId > 0 && parentId !== id) {
-          const response = await fetch('../lineage.php', { method: 'POST', credentials: 'same-origin', headers: headers, body: JSON.stringify({ action: 'add', entry: id, parent: parentId }) });
+          const response = await fetch('../lineage.php', { method: 'POST', credentials: 'same-origin', headers: headers, body: JSON.stringify({ action: 'add', entry: id, parent: parentId, role: parent.role || undefined }) });
           linked += response.ok ? 1 : 0;
         }
       }

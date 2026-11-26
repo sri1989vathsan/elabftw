@@ -60,8 +60,9 @@
       const card = element('div', 'tool-card');
       card.append(element('strong', '', kind + ', ' + design.clone.length + ' bp'));
       card.append(element('div', 'tool-muted', 'Sites in the donor: ' + design.donor.sites.join(', ') + '. Sites in the recipient: ' + design.recipient.sites.join(', ') + '. The new plasmid has ' + design.clone.sites.join(' and ') + '. ' + design.donor.cassette + ' bp from the donor replace ' + design.recipient.replaced + ' bp of the recipient' + (design.recipient.hasCcdB ? ' (it held ccdB).' : '.')));
-      const parents = [d, r].map(function (item) {
-        return { id: item.id, name: item.name };
+      const parents = [d, r].map(function (item, index) {
+        // the donor brings the gene (insert), the recipient is the backbone
+        return { id: item.id, name: item.name, role: index === 0 ? 'insert' : 'backbone' };
       });
       const name = d.name + ' in ' + r.name + ' (' + design.reaction + ')';
       const toGenbank = function (sequence, features) {
@@ -180,7 +181,7 @@
         genbank: function (fileName) {
           return window.bioParsers.jsonToGenbank({ name: fileName, circular: false, sequence: design.product, features: features, primers: {}, parts: {}, translations: {} });
         },
-        parents: [{ id: g.id, name: g.name }],
+        parents: [{ id: g.id, name: g.name, role: 'template' }],
       });
     });
     box.append(gene.node, sites, go, result);

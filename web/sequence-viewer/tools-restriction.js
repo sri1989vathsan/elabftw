@@ -102,8 +102,9 @@
       const ownEnzymes = inserts.items().map(function (item) {
         return [find(item.one), find(item.two)].filter(Boolean);
       });
-      const parents = [v].concat(chosen).map(function (item) {
-        return { id: item.id, name: item.name };
+      const parents = [v].concat(chosen).map(function (item, index) {
+        // the first is the vector (the backbone), the others are the inserts: lineage.php keeps the role
+        return { id: item.id, name: item.name, role: index === 0 ? 'backbone' : 'insert' };
       });
       const names = [one.value, two.value].filter(Boolean).join(' + ');
       const vectorData = { name: v.name, sequence: v.data.sequence, features: v.data.features, circular: !!v.data.circular };

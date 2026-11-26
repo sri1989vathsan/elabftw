@@ -116,8 +116,8 @@
             genbank: function (fileName) {
               return window.bioParsers.jsonToGenbank({ name: fileName, circular: true, sequence: assembly.sequence, features: assembly.features, primers: {}, parts: {}, translations: {} });
             },
-            parents: [v].concat(chosen).map(function (item) {
-              return { id: item.id, name: item.name };
+            parents: [v].concat(chosen).map(function (item, index) {
+              return { id: item.id, name: item.name, role: index === 0 ? 'backbone' : 'insert' };
             }),
           });
         result.append(card);
