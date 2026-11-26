@@ -259,7 +259,7 @@
       "Query, under the graph: all ancestors or descendants, by module, role, title word or depth, or only leaves. Copy as table or CSV.",
       "A deleted parent shows as a grey Removed item box, one you cannot read as Item you cannot read. The cloning tools save the roles."
     ],
-    "image": "guide-lineage.png",
+    "image": "lineage-graph-query.png",
     "imageAlt": "The Lineage section of a plasmid as a graph: parent boxes with their role, the plasmid in purple, daughter boxes in teal, and the Query strip under it"
   }
 ]
