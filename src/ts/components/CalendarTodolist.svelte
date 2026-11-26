@@ -1597,7 +1597,13 @@
                   <span class='calendar-entry-source'>
                     {entry.source === 'todo' ? t('Task') : (entry.entityType === 'items' ? t('Resource step') : t('Experiment step'))}
                   </span>
-                  <strong>{entry.body}</strong>
+                  {#if entry.source === 'step' && entry.entityPage && entry.entityId}
+                    <strong><a class='calendar-entry-link' href={`${entry.entityPage}?mode=view&id=${entry.entityId}#step_view_${entry.id}`}>{entry.body}</a></strong>
+                  {:else if entry.source === 'todo'}
+                    <strong><a class='calendar-entry-link' href={`projectmanagement.php?task=${entry.id}`} data-open-task-popup={entry.id}>{entry.body}</a></strong>
+                  {:else}
+                    <strong>{entry.body}</strong>
+                  {/if}
                   {#if entry.source === 'step'}
                     <div class='small'><a href={`${entry.entityPage}?mode=view&id=${entry.entityId}#step_view_${entry.id}`}>{entry.entityTitle}</a></div>
                   {/if}
@@ -2473,6 +2479,14 @@
     letter-spacing: 0.04em;
     margin-bottom: 0.1rem;
     text-transform: uppercase;
+  }
+
+  .calendar-entry-link {
+    color: inherit;
+  }
+
+  .calendar-entry-link:hover {
+    text-decoration: underline;
   }
 
   .calendar-todo-highlight {
