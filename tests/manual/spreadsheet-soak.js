@@ -60,6 +60,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'default-padding-floor');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'calendar-lane-order');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('html-tool-protocol-tables'), 0, 'transfection-prep-insert');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'search-scope');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -4461,6 +4462,41 @@ async function spreadsheetSoak(options = {}) {
         for (const id of ids) await call('DELETE', `todolist/${id}`).catch(() => {});
       }
       note('calendar-lane-order');
+    },
+    // Search side panel: Mine / Everyone scope. A hidden experiments.php frame starts on Mine after every load, Everyone is a click away and
+    // is forgotten by the next load; through the API the Mine request holds only the user's own entries and Everyone's are a superset (the
+    // server's read rules apply to both). See search-scope-check.js for the two-user version.
+    async 'search-scope'() {
+      const table = 'search scope';
+      const call = async path => { const r = await fetch(`/api/v2/${path}`, { credentials: 'same-origin' }); return { status: r.status, json: await r.json().catch(() => null) }; };
+      const me = (await call('users/me')).json;
+      const mine = (await call('experiments?scope=1&limit=50')).json || [];
+      const everyone = (await call('experiments?scope=3&limit=50')).json || [];
+      if (mine.some(e => Number(e.userid) !== Number(me.userid))) dataLoss.push({ context, table, problem: 'scope=1 returned an entry of somebody else' });
+      if (everyone.length < mine.length) dataLoss.push({ context, table, problem: `scope=3 returned fewer entries (${everyone.length}) than scope=1 (${mine.length})` });
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'position:fixed;left:-3000px;top:0;width:1400px;height:1000px;border:0';
+      const load = async () => {
+        frame.src = '/experiments.php';
+        if (!frame.isConnected) document.body.appendChild(frame);
+        await new Promise(resolve => { frame.onload = resolve; });
+        await sleep(600);
+        return frame.contentDocument;
+      };
+      const pressed = doc => [...doc.querySelectorAll('[data-favorite-scope] [data-scope]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.scope).join(',');
+      try {
+        let doc = await load();
+        if (!doc.querySelector('[data-favorite-scope]')) dataLoss.push({ context, table, problem: 'the Search panel has no scope control' });
+        else {
+          if (pressed(doc) !== 'mine') dataLoss.push({ context, table, problem: `a fresh load starts on "${pressed(doc)}", not Mine` });
+          doc.querySelector('[data-favorite-scope] [data-scope="everyone"]').click();
+          await sleep(300);
+          if (pressed(doc) !== 'everyone' || !/everyone/i.test(doc.querySelector('[data-favorite-scope-note]').textContent)) dataLoss.push({ context, table, problem: 'Everyone is not shown as the active scope after the click' });
+          doc = await load();
+          if (pressed(doc) !== 'mine') dataLoss.push({ context, table, problem: 'the next page load did not start on Mine' });
+        }
+      } finally { frame.remove(); }
+      note('search-scope');
     },
     // A sheet whose formula and format bars are open, scrolled out of reach (so another sheet is the active one) and back, shows no
     // blank band where those bars were: its bars are there (a live grid), or there is no gap above the grid at all.
