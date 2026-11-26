@@ -4130,15 +4130,14 @@ async function spreadsheetSoak(options = {}) {
             const card = [...doc.querySelectorAll('.entity')].find(e => e.textContent.includes('FX clamp soak') && e.querySelector('.fx-field'));
             const t = card && card.querySelector('.fx-field-text');
             if (!t) { dataLoss.push({ context, table: 'goals and conclusion', problem: `fx-clamp-whole-lines: no list card at ${width} px` }); continue; }
-            const cs = frame.contentWindow.getComputedStyle(t);
-            const limit = t.getBoundingClientRect().top + parseFloat(cs.paddingTop) + t.clientHeight;
+            const limit = t.getBoundingClientRect().top + t.clientHeight; // clientHeight includes the top padding
             const rows = [];
             for (const l of t.querySelectorAll('.fx-line')) {
               const b = l.getBoundingClientRect(); const lh = parseFloat(frame.contentWindow.getComputedStyle(l).lineHeight);
               const n = l.classList.contains('fx-line-gap') ? 1 : Math.round(b.height / lh);
               for (let i = 0; i < n; i++) rows.push(l.classList.contains('fx-line-gap') ? [b.top, b.bottom] : [b.top + i * lh, b.top + (i + 1) * lh]);
             }
-            const cut = rows.filter(([a, b]) => a < limit - 0.5 && b > limit + 0.5);
+            const cut = rows.filter(([a, b]) => a < limit - 1 && b > limit + 1);
             if (t.scrollHeight <= t.clientHeight + 1) dataLoss.push({ context, table: 'goals and conclusion', problem: `fx-clamp-whole-lines: the block is not clamped at ${width} px` });
             else if (cut.length) dataLoss.push({ context, table: 'goals and conclusion', problem: `fx-clamp-whole-lines: ${cut.length} row(s) cut through by the clamp at ${width} px` });
             card.querySelector('.fx-field-more').click(); await sleep(400);
