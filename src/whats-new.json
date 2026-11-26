@@ -10,7 +10,9 @@
       "The + and - buttons above the grid change the height of an hour; the middle button fits the working hours again.",
       "Your zoom is remembered in this browser. Hours outside the working hours are reached by scrolling, never hidden.",
       "Dragging the lower edge of a task now changes only how long it takes; the grip is taller and the task no longer jumps sideways."
-    ]
+    ],
+    "image": "calendar-zoom.png",
+    "imageAlt": "The Calendar page in the week view with the zoom buttons (minus, fit working hours, plus) above the grid, next to Day, Week and Month"
   },
   {
     "id": "html-tools-sysadmin",
