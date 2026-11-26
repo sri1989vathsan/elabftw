@@ -12163,6 +12163,9 @@ export function activateLazySpreadsheetViews(root: ParentNode): void {
     frame.classList.toggle(FILTER_HIDDEN_CLASS, table.classList.contains(FILTER_HIDDEN_CLASS));
     table.replaceWith(frame);
     frame.append(table);
+    // a frame that scrolls sideways keeps the room of the always-visible bar that the grid draws under itself (installViewScrollbar: 12 px + 2 px), so the text below does not move on the first click
+    const keepBarRoom = (): void => { frame.classList.toggle('has-static-xbar', frame.scrollWidth > frame.clientWidth + 1 && usesOverlayScrollbars()); };
+    if (typeof ResizeObserver !== 'undefined') { const observer = new ResizeObserver(keepBarRoom); observer.observe(frame); observer.observe(table); } else keepBarRoom();
     // columns nobody sized (width absent or the default) grow to fit their text in the grid: mark their cells, so the static table does too
     const headCells = Array.from(table.querySelectorAll<HTMLElement>(':scope > thead > tr:first-child > th'));
     const bodyRows = Array.from(table.querySelectorAll<HTMLTableRowElement>(':scope > tbody > tr'));

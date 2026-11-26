@@ -12615,6 +12615,11 @@ $not-sheet-view: ":not([data-spreadsheet*='\"plateView\":\"sheet\"']):not([data-
     scrollbar-width: thin;
     width: fit-content;
 
+    // the grid's bar under a sheet wider than its frame (.elabftw-view-xbar: 12 px + 2 px margin) on top of those 3 px
+    &.has-static-xbar {
+      padding-bottom: 17px;
+    }
+
     > table.elabftw-spreadsheet {
       cursor: default;
       margin: 0;
