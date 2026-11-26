@@ -358,6 +358,7 @@ header .hdr-sub { font-size: 11px; color: var(--fg3); }
   <button class="btn-copy" style="margin:0" onclick="copyResults()">⧉ Copy table</button>
   <button class="btn-copy" style="margin:0" onclick="showExport()">📄 Export / Print</button>
   <button class="btn-copy" style="margin:0" onclick="updateStockVolumes()" title="Subtract used volumes from inventory stock">📤 Update stock</button>
+  <button class="btn-copy" id="prep-insert-btn" style="margin:0;display:none" onclick="insertPrepSummary()" title="Insert the Prep Summary into the entry as spreadsheets">📋 Insert in eLabFTW</button>
 </div>
       </div>
     </div>
@@ -1475,6 +1476,36 @@ init();
   });
   document.getElementById('elabPick').prepend(b);
 })();
+</script>
+<script>
+// Transfection Batch Calculator: the Prep Summary as spreadsheets in the entry (one per results table; the first row is the header)
+function prepSummaryMessages() {
+  const note = ((document.querySelector('#results-title .excess-note') || {}).innerText || '').trim();
+  const out = [];
+  document.querySelectorAll('#results-container table.results-table').forEach(tbl => {
+    const rows = [];
+    tbl.querySelectorAll('tr').forEach(tr => {
+      const cells = [];
+      tr.querySelectorAll('th,td').forEach(td => {
+        cells.push(String(td.innerText || '').trim());
+        for (let k = 1; k < (parseInt(td.getAttribute('colspan')) || 1); k++) cells.push('');
+      });
+      if (cells.some(c => c)) rows.push(cells);
+    });
+    if (!rows.length) return;
+    const master = tbl.classList.contains('master-tube-a');
+    out.push({type: 'insert-table', caption: ('Prep summary' + (master ? ' - Master tube A' : '') + (note ? ' ' + note : '')).slice(0, 120), columns: rows[0], rows: rows.slice(1)});
+  });
+  return out;
+}
+function insertPrepSummary() {
+  if (typeof elabftwSend !== 'function') return;
+  const msgs = prepSummaryMessages();
+  if (!msgs.length) { elabftwNote('Nothing to insert'); return; }
+  msgs.forEach(m => elabftwSend(m));
+  elabftwNote(msgs.length > 1 ? 'Prep summary sent (' + msgs.length + ' tables) - press Insert at cursor above the tool' : 'Prep summary sent - press Insert at cursor above the tool');
+}
+if (window.parent !== window) document.getElementById('prep-insert-btn').style.display = '';
 </script>
 <script>
 // Transfection Batch Calculator: the plasmid picker (📦) searches the eLabFTW inventory instead of opening the
