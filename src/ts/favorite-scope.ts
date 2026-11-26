@@ -23,6 +23,10 @@ function person(): string {
 /** Adds the scope (and the chosen person) to the query of a search request of the side panel. */
 export function applyScopeParams(params: URLSearchParams): void {
   if (!root()) return;
+  // A request that already covers the whole team (scope 3, e.g. a shared target) is left alone: Mine must not hide shared entries
+  const shared = params.get('scope') === '3';
+  markSharedScope(shared);
+  if (shared) return;
   if (!isEveryone()) {
     params.set('scope', '1');
     return;
@@ -37,14 +41,25 @@ function updateNote(): void {
   const select = document.querySelector<HTMLSelectElement>('[data-favorite-scope-person]');
   if (!note || !select) return;
   const everyone = isEveryone();
-  select.toggleAttribute('hidden', !everyone);
-  if (!everyone) {
+  const shared = root()?.dataset.sharedTarget === '1';
+  select.toggleAttribute('hidden', !everyone || shared);
+  if (shared) {
+    note.textContent = 'These entries are shared: the whole team is searched.';
+  } else if (!everyone) {
     note.textContent = 'Showing only your own entries.';
   } else if (person()) {
     note.textContent = `Showing ${select.selectedOptions[0]?.textContent?.trim() ?? 'this person'}'s entries that you may read.`;
   } else {
     note.textContent = 'Showing everyone\'s entries that you may read.';
   }
+}
+
+/** A search target whose entries are shared by the whole team ignores Mine; the status line says so. */
+function markSharedScope(shared: boolean): void {
+  const el = root();
+  if (!el || (el.dataset.sharedTarget === '1') === shared) return;
+  el.dataset.sharedTarget = shared ? '1' : '0';
+  updateNote();
 }
 
 /** Fills the person select from the owner options of the manage panel (loaded lazily); keeps the current choice. */

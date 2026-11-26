@@ -385,6 +385,8 @@ export default class FavoriteFilters extends SidePanel {
     if (textFilter) {
       params.set('q', textFilter);
     }
+    // After the base scope above, not next to it: a request that already covers the whole team stays as it is (see applyScopeParams)
+    applyScopeParams(params);
 
     const categories = Array.from(
       document.querySelectorAll<HTMLInputElement>(
@@ -929,6 +931,7 @@ export default class FavoriteFilters extends SidePanel {
     // The lab Database is shared: its entries of the whole team are searched, not only the own ones
     const params = new URLSearchParams({ limit: String(GROUPED_SEARCH_PER_GROUP_LIMIT), scope: target === 'database' ? '3' : '1' });
     if (query) params.set('fastq', query);
+    applyScopeParams(params);
     try {
       const results = await this.cachedGetJson<FavoriteFilterResult[]>(`${entityType}?${params.toString()}`, signal);
       return { heading, target, results: Array.isArray(results) ? results : [] };
