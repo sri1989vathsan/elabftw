@@ -48,6 +48,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'wheel-over-sheet');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'plate-popup-narrow');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'row-resize-selected');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'sheet-mounted-ahead');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'fill-handle-values');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'cell-editor-idle');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'goals-conclusion-view');
@@ -4391,6 +4392,26 @@ async function spreadsheetSoak(options = {}) {
     },
     // A sheet whose formula and format bars are open, scrolled out of reach (so another sheet is the active one) and back, shows no
     // blank band where those bars were: its bars are there (a live grid), or there is no gap above the grid at all.
+    // Sheets are mounted a whole screen ahead of the one being read (SpreadsheetExtension mountMargin): the real tables are invisible, so a
+    // sheet that scrolls into view before its overlay exists is a blank gap until the page stands still. Scroll so that a sheet lies
+    // 500 px to one screen below the viewport and check that it already has its preview (when the page has no room for that, noted only).
+    async 'sheet-mounted-ahead'() {
+      const uid = await createTable('mounted ahead', { rows: 5, cols: 3 });
+      if (!uid) return;
+      const table = tableEl(uid);
+      const iframeTop = () => document.querySelector('.tox-edit-area iframe')?.getBoundingClientRect().top || 0;
+      const rectTop = () => table.getBoundingClientRect().top + iframeTop();
+      window.scrollTo(0, 0); await sleep(700);
+      const wanted = window.innerHeight + 700;
+      window.scrollBy(0, rectTop() - wanted); await sleep(900);
+      const top = rectTop();
+      if (top > window.innerHeight + 500 && top < window.innerHeight * 2 - 100) {
+        if (!api.overlayElement(uid)) fail(`sheet-mounted-ahead: a sheet ${Math.round(top - window.innerHeight)} px below the viewport has no overlay yet, it would show as a gap when scrolled into view`);
+        note('sheet-mounted-ahead');
+      } else note('sheet-mounted-ahead-no-room');
+      table.scrollIntoView({ block: 'center' }); await sleep(600);
+    },
+
     async 'bars-after-scroll-back'() {
       const a = await createTable('bars table A', { rows: 8, cols: 3 });
       const b = await createTable('bars table B', { rows: 8, cols: 3 });
