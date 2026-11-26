@@ -20,7 +20,8 @@ const path = require('path');
 const BASE = (process.env.BASE || 'http://127.0.0.1:3148').replace(/\/$/, '');
 const EMAIL = process.env.EMAIL;
 const PASSWORD = process.env.PASSWORD;
-const entries = JSON.parse(fs.readFileSync(process.env.SRC_JSON || path.join(__dirname, '../../src/whats-new.json'), 'utf8'));
+// WhatsNewStore::all() lists the entries newest first by date (a stable sort), not in the order of the file, so the check does the same
+const entries = JSON.parse(fs.readFileSync(process.env.SRC_JSON || path.join(__dirname, '../../src/whats-new.json'), 'utf8')).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 const results = [];
 const check = (name, ok, detail) => { results.push({ name, ok: !!ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : '  -> ' + detail}`); };
 
