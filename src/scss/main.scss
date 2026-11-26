@@ -1432,7 +1432,10 @@ tr:first-child td {
     }
   }
 
+  // The clamp shows whole lines only: content-box so the padding is not taken out of max-height, and every child (text line or blank
+  // gap) is a multiple of the 1.35em line box, so the cut falls between two lines and not through one.
   .fx-field-text {
+    box-sizing: content-box;
     font-size: 0.85rem;
     line-height: 1.35;
     max-height: calc(var(--fx-clamp, 3) * 1.35em);
@@ -1469,7 +1472,7 @@ tr:first-child td {
   }
 
   .fx-line-gap {
-    height: 0.35rem;
+    height: 1.35em;
   }
 
   .fx-field-more {
