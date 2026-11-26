@@ -1,5 +1,18 @@
 [
   {
+    "id": "search-scope",
+    "date": "2026-11-26",
+    "area": "Search",
+    "featured": false,
+    "title": "Search the side panel for your own entries or everyone's",
+    "summary": "The Search panel now starts on Mine. Switch to Everyone, or pick one person, to find other people's entries.",
+    "details": [
+      "Mine is selected on every page load and shows only the entries you own; a line under the switch says which scope is on.",
+      "Everyone lists the entries of the whole lab that you are allowed to read, never more. Pick a person to narrow it.",
+      "The switch only changes the panel's results; the list pages, their filters and permissions stay as they were."
+    ]
+  },
+  {
     "id": "calendar-zoom",
     "date": "2026-11-26",
     "area": "Tasks and calendar",
