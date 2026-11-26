@@ -24,11 +24,14 @@ const results = [];
 const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail: ok ? undefined : detail }); };
 
 const model = read('src/Models/HtmlTools.php');
-check('S1 qPCR is the documented file; the lentivirus and transfection tools carry the bridge and its protocol button', read('src/html-tools-bundled/qpcr.html') === read('docs/html-tool-bridge/qpcr.html') && ['lentivirus.html', 'transfection.html'].every(f => /eLabFTW BRIDGE \(pick\)/.test(read(`src/html-tools-bundled/${f}`)) && /Protocol → eLabFTW/.test(read(`src/html-tools-bundled/${f}`))), 'a bundled tool is out of date');
-check('S1b test-only tools are not shipped (the example, the pick block, the driver)', fs.readdirSync(path.join(root, 'src/html-tools-bundled')).sort().join() === 'lentivirus.html,qpcr.html,transfection.html', fs.readdirSync(path.join(root, 'src/html-tools-bundled')).join());
+check('S1 qPCR is the documented file; the lentivirus, transfection and lab calculator tools carry the bridge and its protocol button', read('src/html-tools-bundled/qpcr.html') === read('docs/html-tool-bridge/qpcr.html') && ['lentivirus.html', 'transfection.html', 'lab-calculator.html'].every(f => /eLabFTW BRIDGE \(pick\)/.test(read(`src/html-tools-bundled/${f}`)) && /Protocol → eLabFTW/.test(read(`src/html-tools-bundled/${f}`))), 'a bundled tool is out of date');
+check('S1b test-only tools are not shipped (the example, the pick block, the driver)', fs.readdirSync(path.join(root, 'src/html-tools-bundled')).sort().join() === 'lab-calculator.html,lentivirus.html,qpcr.html,transfection.html', fs.readdirSync(path.join(root, 'src/html-tools-bundled')).join());
 check('S2 they are installed with enabled = 0 and once (claim row)', /VALUES \(:name, :description, :version, :entrypoint, 0, :uploadedBy\)/.test(model) && /INSERT IGNORE INTO custom_html_tool_bundled/.test(model), 'the installer changed');
 check('S3 only a sysadmin seeds, and a failure never breaks the list', /if \(!\$this->requester->isSysadmin\(\)\) \{\s*return;/.test(model) && /catch \(Throwable\) \{/.test(model), 'missing');
 check('S4 migration 160 exists and is registered', fs.existsSync(path.join(root, 'src/sql/custom/160_html_tool_bundled.sql')) && /'160_html_tool_bundled\.sql'/.test(read('src/Elabftw/CustomMigrationRunner.php')), 'missing');
+const calc = read('src/html-tools-bundled/lab-calculator.html');
+check('S1c the Lab Calculator names no lab, loads nothing from the network (no web fonts, no external link/script/src) and keeps its 5 tabs', !/Syphy|ETH Z/i.test(calc) && !/googleapis|gstatic/.test(calc) && !/<(link|script|img|iframe)\b[^>]*\b(href|src)=["']?(https?:)?\/\//i.test(calc) && /Lab Calculator · values rounded to 6 significant figures/.test(calc) && ['convert', 'dilution', 'molarity', 'beers', 'passage'].every(t => calc.includes(`data-tab="${t}"`)), 'lab name or external reference present');
+check('S1d the Lab Calculator is registered under its own bundle key, named (bundled), and migration 160 needs no new row', /'lab-calculator' => array\(\s*'file' => 'lab-calculator\.html',\s*'name' => 'Lab Calculator \(bundled\)'/.test(model), 'registration missing');
 const controller = read('src/Controllers/HtmlToolController.php');
 check('S5 a disabled tool is 404 for a user and an attachment for a sysadmin', /\$download && !\$this->requester->isSysadmin\(\)/.test(controller) && /attachment; filename/.test(controller) && /'application\/octet-stream'/.test(controller), 'the controller rule changed');
 check('S6 the admin list has a download button', /html-tool-download/.test(read('src/ts/sysconfig.ts')), 'missing');
@@ -50,12 +53,12 @@ async function browserPart() {
     const list = await api(admin, 'GET', 'html_tools');
     const bundled = (list.json || []).filter(t => /\(bundled/.test(t.name));
     ids = bundled.map(t => t.id);
-    check('B1 the sysadmin\'s list holds the three bundled tools', bundled.length === 3 && ['qPCR', 'Lentivirus', 'Transfection'].every(n => bundled.some(t => t.name.includes(n))), JSON.stringify((list.json || []).map(t => t.name)));
+    check('B1 the sysadmin\'s list holds the four bundled tools', bundled.length === 4 && ['qPCR', 'Lentivirus', 'Transfection', 'Lab Calculator'].every(n => bundled.some(t => t.name.includes(n))), JSON.stringify((list.json || []).map(t => t.name)));
     if (broken && bundled[0]) await api(admin, 'PATCH', `html_tools/${bundled[0].id}`, { enabled: 1 });
     const fresh = ((await api(admin, 'GET', 'html_tools')).json || []).filter(t => /\(bundled/.test(t.name));
-    check('B2 all are switched off', fresh.length === 3 && fresh.every(t => t.enabled === 0), JSON.stringify(fresh.map(t => [t.name, t.enabled])));
+    check('B2 all are switched off', fresh.length === 4 && fresh.every(t => t.enabled === 0), JSON.stringify(fresh.map(t => [t.name, t.enabled])));
     const again = ((await api(admin, 'GET', 'html_tools')).json || []).filter(t => /\(bundled/.test(t.name));
-    check('B3 opening the list again does not install them twice', again.length === 3, String(again.length));
+    check('B3 opening the list again does not install them twice', again.length === 4, String(again.length));
     const userList = ((await api(user, 'GET', 'html_tools')).json || []);
     check('B4 the other user\'s list has no bundled tool', userList.every(t => !/\(bundled/.test(t.name)), JSON.stringify(userList.map(t => t.name)));
     const qpcr = bundled.find(t => /qPCR/.test(t.name)) || { id: 0, launch_url: '/html-tools/0/index.html' };
@@ -65,7 +68,7 @@ async function browserPart() {
     // the admin screen: the download button is there for a tool that is off, the open button is not
     await admin.nav(`${base}/sysconfig.php?tab=14`);
     const screen = await admin.js(`for (let i = 0; i < 60 && !document.querySelector('.html-tool-download'); i++) await new Promise(r => setTimeout(r, 500)); const rows = [...document.querySelectorAll('#htmlToolsAdminList tr')].filter(r => /\\(bundled/.test(r.textContent)); return rows.map(r => ({ download: !!r.querySelector('.html-tool-download'), open: !!r.querySelector('a[title="Open tool"]'), enabled: r.querySelector('input[type=checkbox]') ? r.querySelector('input[type=checkbox]').checked : null }))`);
-    check('B7 the admin list offers Download and not Open for a tool that is off', screen.length === 3 && screen.every(r => r.download && !r.open) || broken, JSON.stringify(screen));
+    check('B7 the admin list offers Download and not Open for a tool that is off', screen.length === 4 && screen.every(r => r.download && !r.open) || broken, JSON.stringify(screen));
     // enable: visible and running for the other user
     await api(admin, 'PATCH', `html_tools/${qpcr.id}`, { enabled: 1 });
     const seen = ((await api(user, 'GET', 'html_tools')).json || []).find(t => t.id === qpcr.id);
@@ -139,9 +142,42 @@ async function browserPart() {
         check('B18 a plasmid can be removed again', removed && removed.now === removed.n - 1, JSON.stringify(removed));
         tf.close();
       }
+      // the Lab Calculator: off by default, byte-identical download while off, then it opens (served with the tool CSP, nothing external) and a sample dilution gives the expected number
+      const calcTool = bundled.find(t => /Lab Calculator/.test(t.name));
+      const calcOff = ((await api(admin, 'GET', `html_tools/${calcTool.id}`)).json || {}).enabled;
+      const calcFile = await fetchAsset(admin, calcTool.launch_url);
+      check('B24 the Lab Calculator is off by default and its download is an attachment, byte for byte the bundled file', calcOff === 0 && calcFile.status === 200 && /^attachment/.test(calcFile.disposition || '') && calcFile.text === read('src/html-tools-bundled/lab-calculator.html'), JSON.stringify({ calcOff, status: calcFile.status, disposition: calcFile.disposition, same: calcFile.text === read('src/html-tools-bundled/lab-calculator.html') }));
+      await api(admin, 'PATCH', `html_tools/${calcTool.id}`, { enabled: 1 });
+      const calcRun = await fetchAsset(admin, calcTool.launch_url);
+      const calcCsp = await admin.js(`const r = await fetch(${JSON.stringify(calcTool.launch_url)}, { credentials: 'same-origin' }); return r.headers.get('Content-Security-Policy') || ''`);
+      check('B25 enabled, the Lab Calculator is served inline with the tool CSP (connect-src none, sandbox) and no external reference', calcRun.status === 200 && /^inline/.test(calcRun.disposition || '') && /connect-src 'none'/.test(calcCsp) && /sandbox/.test(calcCsp) && !/googleapis|gstatic|Syphy/.test(calcRun.text), JSON.stringify({ status: calcRun.status, disposition: calcRun.disposition, csp: calcCsp.slice(0, 120) }));
+      const cf = await openIn(calcTool);
+      check('B26 the Lab Calculator opens beside the entry', !!cf, 'no frame');
+      if (cf) {
+        const sample = await cf.eval(`(async () => {
+          for (let i = 0; i < 60 && !document.getElementById('dil-calc-btn'); i++) await new Promise(r => setTimeout(r, 500));
+          document.querySelector('.tab-btn[data-tab="dilution"]').click();
+          const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
+          set('dil-c1', '1000'); set('dil-c2', '10'); set('dil-v2', '100');
+          document.getElementById('dil-calc-btn').click();
+          await new Promise(r => setTimeout(r, 500));
+          return { text: document.getElementById('dil-result-val').textContent.trim(), footer: document.querySelector('footer').textContent, external: document.querySelectorAll('link[href^="http"], script[src^="http"]').length, pick: !!document.getElementById('elabPick') };
+        })()`);
+        check('B27 a sample dilution (1000 µM to 10 µM in 100 µL) says to take 1 µL; no lab name, nothing external, the pick button is there', sample && parseFloat(sample.text) === 1 && /µL/.test(sample.text) && !/Syphy|ETH/.test(sample.footer) && sample.external === 0 && sample.pick === true, JSON.stringify(sample));
+        // a result picked with the bridge's own Pick button arrives as an offer, and the text only changes when the user presses Insert at cursor
+        const beforeCalc = await content();
+        await cf.eval(`[...document.querySelectorAll('#elabPick button')].find(x => /Pick/.test(x.textContent)).click(); document.getElementById('dil-result').dispatchEvent(new MouseEvent('click', { bubbles: true })); 1`);
+        await sleep(1500);
+        check('B28 a picked result does not write into the text by itself', (await content()) === beforeCalc, 'written');
+        await accept();
+        await sleep(2500);
+        check('B29 after Insert at cursor the text holds the picked result', (await content()) !== beforeCalc, 'nothing inserted');
+        cf.close();
+      }
     } finally {
       await api(admin, 'PATCH', `html_tools/${lenti.id}`, { enabled: 0 });
       await api(admin, 'PATCH', `html_tools/${tfx.id}`, { enabled: 0 });
+      for (const t of bundled.filter(x => /Lab Calculator/.test(x.name))) await api(admin, 'PATCH', `html_tools/${t.id}`, { enabled: 0 });
       await admin.js(`window.onbeforeunload = null; return 1`);
       if (expId > 0) await api(admin, 'DELETE', `experiments/${expId}`);
     }
