@@ -775,6 +775,7 @@ function renderListTable() {
     <thead><tr>
       <th>Condition</th><th>Vessel</th><th style="min-width:55px">Wells</th>
       ${Array.from({length: Math.max(3, ...state.conditions.map(c => c.plasmids.length))}, (_, i) => `<th>Plasmid ${i+1} — name / ng/µL / %</th>`).join('')}
+      <th></th>
     </tr></thead>
     <tbody>
     ${state.conditions.map(cond => `
@@ -809,10 +810,12 @@ function renderListTable() {
             <input type="number" min="0" max="100" value="${p.pct}" placeholder="%" style="max-width:44px"
               onchange="getCond(${cond.id}).plasmids[${i}].pct=this.value;renderResults()">
             <span>%</span>
+            ${cond.plasmids.length > 1 ? `<button type="button" class="stock-btn plasmid-remove" title="Remove this plasmid" aria-label="Remove plasmid P${i+1}" onclick="removePlasmid(${cond.id},${i})">−</button>` : ''}
           </div>
         </div>
       </td>`).join('')}
       ${'<td></td>'.repeat(Math.max(0, Math.max(3, ...state.conditions.map(c => c.plasmids.length)) - cond.plasmids.length))}
+      <td><button type="button" class="stock-btn plasmid-add" title="Add a plasmid with its own amount (%)" aria-label="Add a plasmid to ${esc(cond.name)}" onclick="addPlasmid(${cond.id})">＋</button></td>
     </tr>`).join('')}
     </tbody>`;
 }
