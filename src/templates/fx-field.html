@@ -11,7 +11,7 @@
           {% if line|trim == '' %}
             <div class='fx-line fx-line-gap'></div>
           {% else %}
-            <div class='fx-line{{ line matches '/^\\s*(\\d+[.)]|[-*•])\\s+/' ? ' fx-line-list' }}'>{{ line|trim('right') }}</div>
+            <div class='fx-line{{ line matches '/^\\s*(\\d+[.)]|[-*•])\\s+/' ? ' fx-line-list' }}'>{{ line|trim(" \t", 'right') }}</div>
           {% endif %}
         {% endfor %}
       </div>
