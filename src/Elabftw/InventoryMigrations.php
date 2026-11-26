@@ -75,6 +75,7 @@ final class InventoryMigrations
         'inv_009_inventory_search_index.sql',
         'inv_010_user_scope_inventory.sql',
         'inv_011_lineage_roles.sql',
+        'inv_012_lineage_entity_links.sql',
     );
 
     /**
