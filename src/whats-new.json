@@ -1,5 +1,18 @@
 [
   {
+    "id": "calendar-zoom",
+    "date": "2026-11-26",
+    "area": "Tasks and calendar",
+    "featured": false,
+    "title": "Zoom the calendar grid",
+    "summary": "The Calendar grid starts on your working hours and the whole day is there to scroll. Zoom with + and -.",
+    "details": [
+      "The + and - buttons above the grid change the height of an hour; the middle button fits the working hours again.",
+      "Your zoom is remembered in this browser. Hours outside the working hours are reached by scrolling, never hidden.",
+      "Dragging the lower edge of a task now changes only how long it takes; the grip is taller and the task no longer jumps sideways."
+    ]
+  },
+  {
     "id": "html-tools-sysadmin",
     "date": "2026-11-25",
     "area": "Settings",
