@@ -4198,7 +4198,8 @@ async function spreadsheetSoak(options = {}) {
           else {
             open.click(); await sleep(500);
             const input = doc.querySelector('.pmc-picker input[type=search]');
-            input.value = 'LongTitle'; input.dispatchEvent(new Event('input', { bubbles: true })); await sleep(1500);
+            input.value = 'LongTitle'; input.dispatchEvent(new Event('input', { bubbles: true }));
+            for (let i = 0; i < 40 && ![...doc.querySelectorAll('.pmc-picker-row')].some(x => x.textContent.includes('LongTitle')); i++) await sleep(500);
             const picker = doc.querySelector('.pmc-picker');
             const row = picker && [...picker.querySelectorAll('.pmc-picker-row')].find(x => x.textContent.includes('LongTitle'));
             if (!row) dataLoss.push({ context, table: 'mind map', problem: 'mindmap-long-title: the long-title row was not listed' });
