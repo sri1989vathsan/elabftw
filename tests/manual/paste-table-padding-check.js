@@ -70,6 +70,22 @@ const STATIC = `
       await api('PATCH', `experiments/${id}`, { body: html });
       measured[name] = { grid, static: st, html };
     }
+    // an account or team default of cell padding 0 (saved by an older version, or the padding box left at 0) must not make
+    // new or pasted sheets come out with the text touching the cell edges
+    await chrome.send('Page.navigate', { url: `${base}/experiments.php?mode=edit&id=${id}` });
+    await waitEditor(); await sleep(3000);
+    await chrome.js(`const el = document.getElementById('spreadsheet-appearance-defaults'); el.dataset.notebook = ''; el.dataset.user = JSON.stringify({ cellPadding: 0, borderWidth: 1 }); return 1`);
+    for (const name of ['reference', 'Excel', 'plain tab-separated text']) {
+      await chrome.js(`const ed = tinymce.activeEditor; ed.focus(); ed.setContent('<p>x</p>'); ed.selection.select(ed.getBody().querySelector('p'), true); ed.selection.collapse(false);
+        if (${JSON.stringify(name)} === 'reference') ed.execCommand('elabftwInsertSpreadsheetData', false, { data: ${JSON.stringify(ROWS.map(t => [t]))}, rows: 4, cols: 1, kind: 'standard' });
+        else { const dt = new DataTransfer(); const html = ${JSON.stringify(shapes[name] || '')}; if (html) dt.setData('text/html', html);
+          dt.setData('text/plain', html ? ${JSON.stringify(ROWS.join('\n'))} : ${JSON.stringify(ROWS.map(t => t + '\tb').join('\n'))});
+          ed.getDoc().dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }
+        return 1`);
+      let grid = null;
+      for (let i = 0; i < 40 && !grid; i++) { await sleep(500); grid = await chrome.js(GRID).catch(() => null); }
+      check(`stored default padding 0, ${name}: the grid still has the built-in padding`, grid && grid.padL === 8 && grid.padT === 8 && grid.heights.every(h => h >= 33), JSON.stringify(grid));
+    }
     // the view page of the last body is not enough: measure each shape's saved markup on the view page too
     for (const name of Object.keys(measured)) {
       await api('PATCH', `experiments/${id}`, { body: measured[name].html });

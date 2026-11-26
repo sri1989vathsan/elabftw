@@ -56,6 +56,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'mindmap-long-title');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'static-sheet-look');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'paste-source-look');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'default-padding-floor');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -4364,6 +4365,29 @@ async function spreadsheetSoak(options = {}) {
       if (parseInt(getComputedStyle(bold).fontWeight, 10) < 600) fail('the bold source cell lost its bold');
       note('paste-source-look');
       await verify('paste-source-look: final', true);
+    },
+    // A stored account/team default of cell padding 0 (the defaults the page carries in #spreadsheet-appearance-defaults) does not
+    // leave new or pasted sheets with the text touching the cell edges: they get the built-in 8 px.
+    async 'default-padding-floor'() {
+      const el = document.getElementById('spreadsheet-appearance-defaults');
+      if (!el) return;
+      const saved = { notebook: el.dataset.notebook, user: el.dataset.user };
+      try {
+        el.dataset.notebook = ''; el.dataset.user = JSON.stringify({ cellPadding: 0, borderWidth: 1 });
+        const created = await createTable('padding floor new', { rows: 3, cols: 2 });
+        const pasted = await pasteExternal([['a', 'b'], ['c', 'd'], ['e', 'f']], 'padding floor pasted');
+        for (const [uid, what] of [[created, 'a new sheet'], [pasted, 'a pasted sheet']]) {
+          if (!uid) continue;
+          const root = await live(uid);
+          await sleep(500);
+          for (const td of root.querySelectorAll('.jss_worksheet tbody td[data-x][data-y]')) {
+            const cs = getComputedStyle(td);
+            if (parseFloat(cs.paddingLeft) < 8 || parseFloat(cs.paddingTop) < 8) fail(`${what}: cell ${td.dataset.x},${td.dataset.y} padding is ${cs.padding} with a stored default of 0`);
+          }
+        }
+      } finally { el.dataset.notebook = saved.notebook ?? ''; el.dataset.user = saved.user ?? ''; }
+      note('default-padding-floor');
+      await verify('default-padding-floor: final', true);
     },
     // A sheet whose formula and format bars are open, scrolled out of reach (so another sheet is the active one) and back, shows no
     // blank band where those bars were: its bars are there (a live grid), or there is no gap above the grid at all.
