@@ -87,8 +87,8 @@ const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? 'PA
       await reload();
       await c.js(`[...document.querySelectorAll('button')].find(b => /^week$/i.test(b.textContent.trim()))?.click(); return 1`);
       await sleep(800);
-      const ba = await boxOf('CALCHK over A');
       const bb = await boxOf('CALCHK over B');
+      const ba = await boxOf('CALCHK over A', false);
       const beforeA = await get(x1);
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ba.handleX, y: ba.handleY - 1 });
       await mouse('mousePressed', ba.handleX, ba.handleY - 1);
