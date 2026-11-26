@@ -55,7 +55,7 @@ async function converterPart() {
   const list = blocks || [];
   const of = type => list.filter(b => b.type === type);
   const title = of('title')[0];
-  check('P2 the banner gives the title and the date and lab line', title && /qPCR PROTOCOL/.test(title.text) && /TEST EXPERIMENT/.test(title.text) && title.meta.some(m => /Date: 2026-11-25/.test(m) && /Lab: Syphy-lab/.test(m)), JSON.stringify(title));
+  check('P2 the banner gives the title and the date and lab line', title && /qPCR PROTOCOL/.test(title.text) && /TEST EXPERIMENT/.test(title.text) && title.meta.some(m => /Date: 2026-11-25/.test(m) && /Lab: Test lab/.test(m)), JSON.stringify(title));
   check('P3 the underlined titles become headings', ['Reaction setup', 'Master mix preparation', 'Plate map', 'Experiment notes'].every(h => of('heading').some(b => b.text === h)), JSON.stringify(of('heading').map(b => b.text)));
   const kv = of('keyvalue')[0];
   check('P4 the setup is a key/value table of six rows with the volume line whole', kv && kv.rows.length === 6 && kv.rows[2][0] === 'Reaction volume' && /20 µL.*18\.0 µL MMix \+ 2 µL template/.test(kv.rows[2][1]), JSON.stringify(kv));
@@ -92,6 +92,11 @@ async function converterPart() {
     '',
   ];
   check('P14 text that is not clearly a protocol is not converted (null)', unsure.every(text => mod.protocolFromText(text) === null), JSON.stringify(unsure.map(t => mod.protocolFromText(t) === null)));
+  // the qPCR tool does not write a lab nobody entered: no hard-coded lab name, an empty Lab field, and the line carries Lab only when it is filled
+  for (const file of ['docs/html-tool-bridge/qpcr.html', 'src/html-tools-bundled/qpcr.html']) {
+    const tool = read(file);
+    check(`P18 ${file}: no hard-coded lab, a Lab field that is empty by default, the header line adds Lab only when it is filled`, !/Syphy/.test(tool) && /id="expLab"/.test(tool) && !/id="expLab"[^>]*value=/.test(tool) && (tool.match(/getElementById\('expLab'\)/g) || []).length >= 3, 'a lab name is still written by the tool');
+  }
   // the message side
   const clean = mod.sanitizeBlocks([{ type: 'title', text: 'T', meta: ['a'] }, { type: 'bogus' }, 5, { type: 'step', number: 9999, text: 'x' }, { type: 'plate', plateSize: 97, wells: {} }, { type: 'table', columns: ['a'], rows: Array.from({ length: 1000 }, () => ['1']) }]);
   check('P16 a message is rebuilt: unknown blocks dropped, step number and rows capped, a bad plate size refused', clean && clean.length === 3 && clean[1].number === 999 && clean[2].rows.length === 399, JSON.stringify(clean && clean.map(b => b.type)));

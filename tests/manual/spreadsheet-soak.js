@@ -38,7 +38,7 @@
 async function spreadsheetSoak(options = {}) {
   const config = {
     seed: 1, sessions: 2, randomRounds: 30, settleMs: 900, quick: false, keepTables: false,
-    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'html-tool-switch', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'editor-toolbar-wraps', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
+    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-protocol-tables', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'html-tool-switch', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'editor-toolbar-wraps', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
     ...options,
   };
   // The scenarios below the list above are added on lines of their own, so that parallel additions to the list merge cleanly.
@@ -4568,6 +4568,33 @@ async function spreadsheetSoak(options = {}) {
       if (tables() !== tablesAtStart) dataLoss.push({ context, where: 'editor', problem: 'Undo did not take the inserted spreadsheets away' });
       document.getElementById('htmlToolClose').click();
       await verify('html-tool-insert-explicit: final', true);
+    },
+    // A protocol a tool inserts (insert-protocol) must hold only real spreadsheets: no plain <table>, every one with its stored data, so that the view page
+    // draws it like the grid that replaces it on the first click.
+    async 'html-tool-protocol-tables'() {
+      const driver = await openBridgeDriver();
+      if (!driver) { note('skipped-no-bridge-driver-tool'); return; }
+      const frame = () => document.getElementById('htmlToolIframe');
+      const body = () => tinymce.activeEditor.getBody();
+      const all = () => body().querySelectorAll('table').length;
+      const sheets = () => body().querySelectorAll('table.elabftw-spreadsheet[data-spreadsheet]').length;
+      const start = all();
+      context = 'html-tool-protocol-tables';
+      frame().contentWindow.postMessage({ drive: 1, id: 'soak-prot-1', type: 'insert-protocol', payload: { sections: [{ type: 'title', text: 'Soak protocol', meta: ['Date: today'] }, { type: 'heading', text: 'Setup' }, { type: 'keyvalue', columns: ['Setting', 'Value'], rows: [['A', '1'], ['B', '2']] }, { type: 'step', number: 1, text: 'Do one' }, { type: 'table', caption: 'List', columns: ['x', 'y'], rows: [['1', '2']] }] } }, '*');
+      await sleep(1500);
+      const bar = document.getElementById('htmlToolInsertBar');
+      if (!bar || bar.hidden) { dataLoss.push({ context, where: 'bridge', problem: 'the offer is not shown in the bar' }); }
+      else {
+        bar.querySelector('[data-action="insert"]').click();
+        for (let i = 0; i < 80 && all() < start + 2; i++) await sleep(250);
+        await sleep(800);
+        if (all() !== start + 2 || sheets() < 2) dataLoss.push({ context, where: 'editor', problem: `the protocol left ${all() - start} new tables, ${sheets()} spreadsheets with data (wanted 2 of both)` });
+        const plain = [...body().querySelectorAll('table')].filter(t => !t.classList.contains('elabftw-spreadsheet'));
+        if (plain.length > 0) dataLoss.push({ context, where: 'editor', problem: `${plain.length} plain table(s) in the inserted protocol` });
+      }
+      for (let i = 0; i < 12 && all() > start; i++) { tinymce.activeEditor.undoManager.undo(); await sleep(600); }
+      document.getElementById('htmlToolClose').click();
+      await verify('html-tool-protocol-tables: final', true);
     },
     // Opening a tool beside the text and closing it must leave the page as it was: the sticky toolbar of the editor docks at the same place, the page is as wide.
     async 'html-tool-layout-restored'() {
