@@ -2664,10 +2664,12 @@ async function spreadsheetSoak(options = {}) {
       keeps('after undoing the shrink');
       const textBefore = dialog.textContent;
       setBox(rowsBox, 500); setBox(colsBox, 4); applyButton.click(); await sleep(3000); // few columns: 400 rows of 31 columns is very slow to draw
-      if (size().rows !== 400) fail('500 rows was not set to 400', size());
-      const said = [...dialog.querySelectorAll('[role="status"], .text-danger, .inline-spreadsheet-size-hint, .inline-spreadsheet-status')].some(el => /400|maximum|largest|too (large|many)|limit/i.test(el.textContent))
+      if (size().rows !== 400) fail('500 rows was not set to 400 (silent clamp)', size());
+      // Decided 26 Nov: 400 stays a silent clamp. The size snaps to 400 and the popup shows no message about it.
+      const said = [...dialog.querySelectorAll('[role="status"], .text-danger, .inline-spreadsheet-size-hint, .inline-spreadsheet-status')].some(el => /maximum|largest|too (large|many)|limit/i.test(el.textContent))
         || (dialog.textContent !== textBefore && /(at most|maximum|limited to|largest) \D{0,20}400|400 (is the|rows is the) (maximum|limit)/i.test(dialog.textContent));
-      if (!said) fail('a size above 400 was set to 400 without any visible message');
+      if (said) fail('a size above 400 was set to 400 with a message, the decision is a silent clamp');
+      else note('size-clamp-silent');
       setBox(rowsBox, 12); setBox(colsBox, 9); applyButton.click();
       await expectSize('final 12 x 9', 12, 9); keeps('before Update');
       [...dialog.querySelectorAll('button')].find(b => /^Update/.test(b.textContent.trim()))?.click();
