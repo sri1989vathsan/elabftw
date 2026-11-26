@@ -51,6 +51,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'fill-handle-values');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'cell-editor-idle');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'goals-conclusion-view');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'static-sheet-look');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -3644,6 +3645,43 @@ async function spreadsheetSoak(options = {}) {
     // The visible frame must match the table: when the table fits, the frame is exactly its width; when it does not, the frame is
     // the full width available and the scroll bar reaches the real right edge of the last column. Header row as high as the
     // data rows, all rows alike, no clipped text in the last column, no empty strip under the last row.
+    // The saved table of a sheet on a view page is drawn by CSS (#body_view table.elabftw-spreadsheet in main.scss) like the grid that replaces
+    // it on the first click, so that the swap does not change the look. A throw-away #body_view holds a table as the editor saves it; the
+    // numbers below are the grid's (16 px text, 8 px padding, 33 px letter row, 42 px gutter, saved column widths, light grey coordinates).
+    // The click-and-measure comparison with the real grid is tests/manual/static-vs-grid-check.js.
+    async 'static-sheet-look'() {
+      const b64 = o => btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+      const coordCell = (t, x = '') => `<th class="spreadsheet-coordinate" style="border:1px solid #ced4da;padding:8px;vertical-align:middle;${x}">${t}</th>`;
+      const tableHtml = (style, sd) => `<table class="elabftw-spreadsheet" style="border-collapse:collapse;width:232px;" data-spreadsheet="${b64(sd)}" data-spreadsheet-style="${style}"${style === 'well-plate' ? ' data-well-plate="6"' : ''}><thead><tr>${coordCell(' ', 'width:42px;height:30px;')}${coordCell('A', 'height:30px;width:90px;')}${coordCell('B', 'height:30px;width:100px;')}</tr></thead><tbody><tr>${coordCell('1', 'width:42px;')}<td style="border:1px solid rgb(206,212,218);padding:8px;vertical-align:middle;">one</td><td style="border:1px solid rgb(206,212,218);padding:8px;vertical-align:middle;">two</td></tr></tbody></table>`;
+      const host = document.createElement('div');
+      host.id = 'body_view';
+      host.style.cssText = 'position:fixed;left:-5000px;top:0;width:900px;';
+      host.innerHTML = tableHtml('standard', { data: [['one', 'two']], rows: 1, cols: 2, kind: 'standard' }) + tableHtml('well-plate', { data: [['one', 'two']], rows: 1, cols: 2, kind: 'well-plate', plateSize: 6, plateView: 'sheet' });
+      document.body.append(host);
+      try {
+        await sleep(100);
+        const [sheet, plate] = host.querySelectorAll('table.elabftw-spreadsheet');
+        const table = 'static sheet look';
+        const px = el => Math.round(el.getBoundingClientRect().width * 10) / 10;
+        for (const [label, t] of [['standard sheet', sheet], ['plate saved as a spreadsheet', plate]]) {
+          const cs = getComputedStyle(t);
+          if (cs.display !== 'table') { dataLoss.push({ context, table, problem: `${label}: shown as ${cs.display} (a compact-plate placeholder), not as a table, before the click` }); continue; }
+          const td = t.querySelector('tbody td'); const th = t.querySelector('thead th:nth-child(2)'); const gut = t.querySelector('tbody th');
+          const tds = getComputedStyle(td); const ths = getComputedStyle(th);
+          const bad = [];
+          if (tds.fontSize !== '16px') bad.push(`cell font ${tds.fontSize}`);
+          if (tds.lineHeight !== '16px') bad.push(`cell line height ${tds.lineHeight}`);
+          if (tds.paddingTop !== '8px' || tds.paddingLeft !== '8px') bad.push(`cell padding ${tds.padding}`);
+          if (cs.tableLayout !== 'fixed') bad.push(`layout ${cs.tableLayout}`);
+          if (Math.abs(th.getBoundingClientRect().height - 33) > 1) bad.push(`letter row ${th.getBoundingClientRect().height} px`);
+          if (Math.abs(px(gut) - 42) > 1) bad.push(`gutter ${px(gut)} px`);
+          if (Math.abs(px(th) - 90) > 1) bad.push(`column A ${px(th)} px`);
+          if (getComputedStyle(gut).backgroundColor !== 'rgb(243, 243, 243)' || getComputedStyle(gut).fontWeight !== '400') bad.push(`gutter look ${getComputedStyle(gut).backgroundColor} ${getComputedStyle(gut).fontWeight}`);
+          if (ths.textAlign !== 'center') bad.push(`letters ${ths.textAlign}`);
+          if (bad.length) dataLoss.push({ context, table, problem: `${label}: ${bad.join('; ')}` });
+        }
+      } finally { host.remove(); }
+    },
     async 'viewport-equals-table-width'() {
       for (const [label, cols] of [['narrow table', 2], ['wide table', 24]]) {
         const uid = await createTable(`viewport ${label}`, { rows: 4, cols });
