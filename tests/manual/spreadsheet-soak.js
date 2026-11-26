@@ -61,8 +61,8 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'calendar-lane-order');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('html-tool-protocol-tables'), 0, 'transfection-prep-insert');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'search-scope');
-  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'lineage-roles-and-query');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'lineage-roles-and-query');
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
   const editor = tinymce.activeEditor;
