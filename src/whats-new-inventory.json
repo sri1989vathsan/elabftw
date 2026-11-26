@@ -260,6 +260,6 @@
       "A deleted parent shows as a grey Removed item box, one you cannot read as Item you cannot read. The cloning tools save the roles."
     ],
     "image": "lineage-graph-query.png",
-    "imageAlt": "The Lineage section of a plasmid as a graph: parent boxes with their role, the plasmid in purple, daughter boxes in teal, and the Query strip under it"
+    "imageAlt": "The Lineage section: three grey parent boxes with their roles, the plasmid in purple, teal daughters and a grandchild, the details strip and the Query strip with its results"
   }
 ]
