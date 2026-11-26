@@ -106,5 +106,30 @@ try {
   check('I6 outside eLabFTW (no bridge) the button does nothing and is not shown', o.sent.length === 0 && o.el('prep-insert-btn').style.display !== '' && /prep-insert-btn" style="[^"]*display:none/.test(html), JSON.stringify(o.el('prep-insert-btn').style));
   check('I7 inside eLabFTW the button is shown', t.el('prep-insert-btn').style.display === '', JSON.stringify(t.el('prep-insert-btn').style));
 } catch (err) { failed++; console.log('FAIL  check crashed -> ' + (err.stack || err)); }
+
+// --- visibility of the input boxes: border colour vs the background it sits on, both themes, from the CSS variables
+{
+  const css = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+  const vars = block => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)].map(m => [m[1], m[2]]));
+  const light = vars(css.match(/:root \{([\s\S]*?)\n\}/)[1]);
+  const dark = vars(css.match(/:root\[data-theme="dark"\] \{([\s\S]*?)\n\}/)[1]);
+  const darkAuto = vars(css.match(/prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme="light"\]\) \{([\s\S]*?)\n  \}/)[1]);
+  const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const selectors = ['.cond-notes {', '.exp-notes-global {', '.field-row select, .field-row input[type=number]', '.plasmid-table input {', '.list-table td input, .list-table td select {'];
+  const using = selectors.filter(sel => { const i = css.indexOf(sel); return i >= 0 && /border: 1px solid var\(--input-border\)/.test(css.slice(i, css.indexOf('}', i))); });
+  check('C1 every editable-field rule (plasmid table, list table, field rows, condition and experiment notes) uses --input-border', using.length === selectors.length, `${using.length}/${selectors.length}`);
+  const nums = [];
+  for (const [name, v] of [['light', light], ['dark', dark], ['dark (system)', darkAuto]]) {
+    for (const bg of ['surface', 'surface2']) {
+      const r = ratio(v['input-border'] || '#000000', v[bg]);
+      nums.push(`${name}/${bg} ${r.toFixed(2)}`);
+      check(`C2 ${name}: input border vs --${bg} has contrast >= 3 (${r.toFixed(2)}:1)`, !!v['input-border'] && r >= 3, r.toFixed(2));
+    }
+    const f = ratio(v.accent, v.surface);
+    check(`C3 ${name}: the focus colour (--accent) stands out from the input border and background (${f.toFixed(2)}:1 on --surface)`, f >= 3 && v.accent !== v['input-border'], f.toFixed(2));
+  }
+  console.log('      contrast now: ' + nums.join(', '));
+}
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);
