@@ -59,6 +59,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'paste-source-look');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'default-padding-floor');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'calendar-lane-order');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('html-tool-protocol-tables'), 0, 'transfection-prep-insert');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
