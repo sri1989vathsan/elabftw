@@ -35,7 +35,6 @@ const GOALS = [1, 2, 3, 4, 5, 6].map(n => `${n}. Paragraph ${n} with a longer se
       await sleep(2500);
       const probe = `const card = [...document.querySelectorAll('.entity')].find(e => e.textContent.includes('FX clamp lines') && e.querySelector('.fx-field'));
         const t = card.querySelector('.fx-field-text'); const box = t.getBoundingClientRect(); const cs = getComputedStyle(t);
-        const visBottom = box.top + parseFloat(cs.paddingTop) + t.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
         const rows = [];
         for (const l of t.querySelectorAll('.fx-line')) {
           if (l.classList.contains('fx-line-gap')) { const b = l.getBoundingClientRect(); rows.push([b.top, b.bottom]); continue; }
@@ -45,9 +44,8 @@ const GOALS = [1, 2, 3, 4, 5, 6].map(n => `${n}. Paragraph ${n} with a longer se
           const b = l.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(l).lineHeight); const n = Math.round(b.height / lh);
           for (let i = 0; i < n; i++) rows.push([b.top + i * lh, b.top + (i + 1) * lh]);
         }
-        const content = box.top + parseFloat(cs.paddingTop);
-        const limit = content + t.clientHeight;
-        const cut = rows.filter(([a, b]) => a < limit - 0.5 && b > limit + 0.5);
+        const limit = box.top + t.clientHeight;  // clientHeight already includes the top padding
+        const cut = rows.filter(([a, b]) => a < limit - 1 && b > limit + 1);  // 1 px: sub-pixel rounding of 0.1rem padding
         return { clipped: t.scrollHeight > t.clientHeight + 1, limit, cut, n: rows.length, hasMore: !!card.querySelector('.fx-field-more') };`;
       const s = await c.js(probe);
       check(`${w}px: the folded block is clipped and has Show more`, s.clipped && s.hasMore, JSON.stringify(s));
