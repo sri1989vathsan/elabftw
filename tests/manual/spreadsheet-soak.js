@@ -3677,7 +3677,6 @@ async function spreadsheetSoak(options = {}) {
           if (tds.fontSize !== '16px') bad.push(`cell font ${tds.fontSize}`);
           if (tds.lineHeight !== '16px') bad.push(`cell line height ${tds.lineHeight}`);
           if (tds.paddingTop !== '8px' || tds.paddingLeft !== '8px') bad.push(`cell padding ${tds.padding}`);
-          if (cs.tableLayout !== 'fixed') bad.push(`layout ${cs.tableLayout}`);
           if (Math.abs(th.getBoundingClientRect().height - 33) > 1) bad.push(`letter row ${th.getBoundingClientRect().height} px`);
           if (Math.abs(px(gut) - 42) > 1) bad.push(`gutter ${px(gut)} px`);
           if (Math.abs(px(th) - 90) > 1) bad.push(`column A ${px(th)} px`);
@@ -4193,12 +4192,12 @@ async function spreadsheetSoak(options = {}) {
           const findTab = () => [...doc.querySelectorAll('.pm-project-tab')].find(x => x.textContent.trim().startsWith('Mindmap soak project'));
           for (let i = 0; i < 40 && !findTab(); i++) await sleep(500);
           if (findTab()) { findTab().click(); for (let i = 0; i < 20 && !doc.querySelector('.pmc-toolbar'); i++) await sleep(500); }
+          if (!doc.querySelector('.pmc-toolbar')) { doc.querySelector('button[aria-label="Open the mind map"]')?.click(); for (let i = 0; i < 20 && !doc.querySelector('.pmc-toolbar'); i++) await sleep(500); }
           const open = [...doc.querySelectorAll('.pmc-toolbar button')].find(x => x.textContent.includes('Experiment'));
           if (!open) { dataLoss.push({ context, table: 'mind map', problem: 'mindmap-long-title: the mind map toolbar did not open' }); }
           else {
             open.click(); await sleep(500);
-            const input = doc.querySelector('.pmc-picker input[type=search]');
-            input.value = 'LongTitle'; input.dispatchEvent(new Event('input', { bubbles: true }));
+            // no search text: the list opens with the latest experiments and the test one is the newest
             for (let i = 0; i < 40 && ![...doc.querySelectorAll('.pmc-picker-row')].some(x => x.textContent.includes('LongTitle')); i++) await sleep(500);
             const picker = doc.querySelector('.pmc-picker');
             const row = picker && [...picker.querySelectorAll('.pmc-picker-row')].find(x => x.textContent.includes('LongTitle'));

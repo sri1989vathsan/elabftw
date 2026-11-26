@@ -36,9 +36,11 @@ const TITLE = ('LongTitle' + 'x'.repeat(300)).slice(0, 255);
     await c.js(`for (let i = 0; i < 60 && ![...document.querySelectorAll('.pm-project-tab')].some(e => e.textContent.trim().startsWith('Mindmap long title check')); i++) await new Promise(r => setTimeout(r, 500));
       const t = [...document.querySelectorAll('.pm-project-tab')].find(e => e.textContent.trim().startsWith('Mindmap long title check')); if (t) t.click();
       for (let i = 0; i < 40 && !document.querySelector('.pmc-toolbar'); i++) await new Promise(r => setTimeout(r, 500));
+      if (!document.querySelector('.pmc-toolbar')) { const m = document.querySelector('button[aria-label="Open the mind map"]'); if (m) m.click(); }  // the saved preference came from the server as "board"
+      for (let i = 0; i < 40 && !document.querySelector('.pmc-toolbar'); i++) await new Promise(r => setTimeout(r, 500));
       return 1`);
     await c.js(`const b = [...document.querySelectorAll('.pmc-toolbar button')].find(e => e.textContent.includes('Experiment')); b.click(); await new Promise(r => setTimeout(r, 600));
-      const i = document.querySelector('.pmc-picker input[type=search]'); i.value = 'LongTitle'; i.dispatchEvent(new Event('input', { bubbles: true }));
+      // no search text: the list opens with the latest experiments, and the test one is the newest (the search box does not find it by a word prefix)
       for (let n = 0; n < 60 && ![...document.querySelectorAll('.pmc-picker-row')].some(e => e.textContent.includes('LongTitle')); n++) await new Promise(r => setTimeout(r, 500)); return 1`);
     const m = await c.js(`const p = document.querySelector('.pmc-picker'); const row = p && [...p.querySelectorAll('.pmc-picker-row')].find(e => e.textContent.includes('LongTitle'));
       if (!row) return null; const pr = p.getBoundingClientRect(); const rr = row.getBoundingClientRect(); const btn = row.querySelector('button').getBoundingClientRect();
