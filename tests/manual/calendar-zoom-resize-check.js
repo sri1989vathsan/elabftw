@@ -73,7 +73,7 @@ const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? 'PA
       const after2 = await get(id);
       check(`${view}: resize up 30 min keeps the deadline, removes 30 minutes`, after2.deadline === before.deadline && after2.duration === before.duration + 30, JSON.stringify({ before, after2 }));
       const b3 = await boxOf(title);
-      await dragBy(b3.left + 20, b3.top + 6, hour);
+      await dragBy(b3.left + 20, b3.handleY - 25, hour);
       const after3 = await get(id);
       const shift = (Date.parse(after3.deadline) - Date.parse(before.deadline)) / 60000;
       check(`${view}: body drag moves 1 hour, same duration`, shift === 60 && after3.duration === after2.duration, JSON.stringify({ before, after3 }));
