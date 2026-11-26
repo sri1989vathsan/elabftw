@@ -114,6 +114,11 @@ final class HtmlTools extends AbstractRest
             'name' => 'Transfection Batch Calculator (bundled)',
             'description' => 'Plate-map or list-based batch calculator for jetOPTIMUS and Lipofectamine 3000 with any number of plasmids per condition; sends the plate and its plasmids to the main text.',
         ),
+        'lab-calculator' => array(
+            'file' => 'lab-calculator.html',
+            'name' => 'Lab Calculator (bundled)',
+            'description' => 'Unit conversion, dilutions (C1V1=C2V2), molarity, Beer-Lambert and cell passaging; pick a result or table to send it to the main text.',
+        ),
     );
 
     #[Override]
