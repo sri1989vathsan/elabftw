@@ -10,6 +10,7 @@ import { confirmLeaveEditing, escapeHTML, isEditingEntity, reloadElements } from
 import { notify } from './notify';
 import { buildStepBody, PM_TASK_ITEMS_EVENT, pmItemKey, type PmTaskItems } from './pm-task-items';
 import SidePanel from './SidePanel.class';
+import { applyScopeParams, bindScope, fillPeople } from './favorite-scope';
 
 // Set by ProjectManagementBoard.svelte while a task's detail dialog is open,
 // so this panel's search results can offer a "Link to task" button the same
@@ -94,6 +95,7 @@ export default class FavoriteFilters extends SidePanel {
   constructor() {
     super('favorites');
     this.panelId = 'favoritesPanel';
+    bindScope(() => this.apply());
     const textFilter = document.querySelector<HTMLInputElement>('[data-favorite-filter-text]');
     if (textFilter && !textFilter.dataset.favoriteFilterReady) {
       textFilter.addEventListener('keydown', (event: KeyboardEvent) => {
@@ -198,7 +200,7 @@ export default class FavoriteFilters extends SidePanel {
 
   show(): void {
     super.show();
-    void this.loadOwnerOptions();
+    void this.loadOwnerOptions().then(fillPeople);
     if (!this.resultsLoaded) void this.loadResults();
   }
 
@@ -335,6 +337,7 @@ export default class FavoriteFilters extends SidePanel {
     // experiments, resources, templates and folders, rather than everyone
     // on the team.
     params.set('scope', '1');
+    applyScopeParams(params);
 
     const textFilter = document.querySelector<HTMLInputElement>('[data-favorite-filter-text]')?.value.trim();
     if (textFilter) {
@@ -850,6 +853,7 @@ export default class FavoriteFilters extends SidePanel {
     // Default to the current user's own items (Scope::User), matching
     // getFilterParams() above.
     const params = new URLSearchParams({ limit: String(GROUPED_SEARCH_PER_GROUP_LIMIT), scope: '1' });
+    applyScopeParams(params);
     if (query) params.set('fastq', query);
     try {
       const results = await this.cachedGetJson<FavoriteFilterResult[]>(`${entityType}?${params.toString()}`, signal);

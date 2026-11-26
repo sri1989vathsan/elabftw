@@ -1,0 +1,12 @@
+{# Search panel: whose entries to look through. Mine (default on every load) or Everyone (what you may read), with an optional person.
+   Only the panel's results change; see favorite-scope.ts. #}
+<div class='favorite-scope mb-2' data-favorite-scope>
+  <div class='folder-type-switch favorite-target-tabs mb-1' role='group' aria-label='{{ 'Whose entries to search'|trans }}'>
+    <button type='button' data-scope='mine' class='active' aria-pressed='true' title='{{ 'Only the entries you own'|trans }}'>{{ 'Mine'|trans }}</button>
+    <button type='button' data-scope='everyone' aria-pressed='false' title='{{ 'Every entry you are allowed to read'|trans }}'>{{ 'Everyone'|trans }}</button>
+  </div>
+  <select class='form-control form-control-sm mb-1' data-favorite-scope-person aria-label='{{ 'Only entries of one person'|trans }}' hidden>
+    <option value=''>{{ 'All people'|trans }}</option>
+  </select>
+  <p class='small color-medium mb-0' data-favorite-scope-note role='status' aria-live='polite'>{{ 'Showing only your own entries.'|trans }}</p>
+</div>
