@@ -1,0 +1,1773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lab Calculator</title>
+<style>
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --border: #dde1e9;
+  --fg: #1a1d24; --fg-muted: #5a6070;
+  --accent: #2563b8; --accent-light: #e8f0fb; --accent-hover: #1a4d9e;
+  --success: #1a7a4a; --success-bg: #e8f5ee;
+  --warn: #c45c00; --warn-bg: #fff3e6;
+  --err: #b91c1c; --err-bg: #fef2f2;
+  --input-bg: #ffffff;
+  --mono: 'IBM Plex Mono','Courier New',monospace;
+  --sans: 'IBM Plex Sans',system-ui,sans-serif;
+  --radius: 8px;
+  --shadow: 0 1px 4px rgba(0,0,0,.08),0 4px 16px rgba(0,0,0,.04);
+}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#131519;--surface:#1e2128;--border:#2e333d;
+  --fg:#e4e8f0;--fg-muted:#8892a4;
+  --accent:#4d8ef0;--accent-light:#1a2540;--accent-hover:#6aa3f5;
+  --success:#3ab76e;--success-bg:#0f2a1c;
+  --warn:#f0a040;--warn-bg:#2a1a08;--input-bg:#252930;
+  --err:#f87171;--err-bg:#2a0a0a;
+  --shadow:0 1px 4px rgba(0,0,0,.3),0 4px 16px rgba(0,0,0,.2);
+  color-scheme:dark;
+}}
+:root[data-theme=dark]{
+  --bg:#131519;--surface:#1e2128;--border:#2e333d;
+  --fg:#e4e8f0;--fg-muted:#8892a4;
+  --accent:#4d8ef0;--accent-light:#1a2540;--accent-hover:#6aa3f5;
+  --success:#3ab76e;--success-bg:#0f2a1c;
+  --warn:#f0a040;--warn-bg:#2a1a08;--input-bg:#252930;
+  --err:#f87171;--err-bg:#2a0a0a;
+  --shadow:0 1px 4px rgba(0,0,0,.3),0 4px 16px rgba(0,0,0,.2);
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:var(--sans);font-size:15px;color:var(--fg);background:var(--bg);
+  min-height:100%;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:20px 40px;
+}
+
+/* HEADER */
+header{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:8px;margin-bottom:18px;max-width:760px;margin-left:auto;margin-right:auto;
+}
+.hdr-l{display:flex;flex-direction:column;gap:2px;}
+header h1{font-size:20px;font-weight:600;letter-spacing:-.02em;}
+header p{font-size:13px;color:var(--fg-muted);}
+.hdr-r{display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+.date-inp{
+  padding:5px 9px;background:var(--surface);border:1px solid var(--border);
+  border-radius:6px;font-family:var(--mono);font-size:12px;color:var(--fg);
+  outline:none;height:36px;
+}
+.date-inp:focus{border-color:var(--accent);}
+.exp-name-inp{
+  padding:5px 9px;background:var(--surface);border:1px solid var(--border);
+  border-radius:6px;font-family:var(--sans);font-size:13px;font-weight:500;
+  color:var(--fg);outline:none;height:36px;width:180px;
+}
+.exp-name-inp:focus{border-color:var(--accent);}
+.exp-name-inp::placeholder{color:var(--fg-muted);}
+.btn-export{
+  display:inline-flex;align-items:center;gap:5px;padding:6px 13px;
+  background:var(--accent);color:#fff;border:none;border-radius:6px;
+  font-family:var(--sans);font-size:13px;font-weight:500;cursor:pointer;
+  height:36px;white-space:nowrap;transition:background .12s;
+}
+.btn-export:hover{background:var(--accent-hover);}
+.theme-btn{
+  background:none;border:1px solid var(--border);border-radius:6px;
+  padding:6px 10px;cursor:pointer;font-size:14px;line-height:1;color:var(--fg-muted);height:36px;
+}
+.theme-btn:hover{border-color:var(--accent);color:var(--accent);}
+
+/* TABS */
+.tabs{
+  display:flex;gap:2px;background:var(--border);padding:3px;
+  border-radius:calc(var(--radius)+3px);margin-bottom:20px;
+  max-width:760px;margin-left:auto;margin-right:auto;
+  overflow-x:auto;scrollbar-width:none;
+}
+.tabs::-webkit-scrollbar{display:none;}
+.tab-btn{
+  flex:1 1 auto;white-space:nowrap;background:none;border:none;
+  padding:7px 14px;border-radius:var(--radius);
+  font-family:var(--sans);font-size:13px;font-weight:500;
+  color:var(--fg-muted);cursor:pointer;transition:background .15s,color .15s;
+}
+.tab-btn:hover{color:var(--fg);}
+.tab-btn.active{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12);}
+
+/* PANEL */
+.panel{max-width:760px;margin:0 auto;display:none;}
+.panel.active{display:block;}
+
+/* CARD */
+.card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);box-shadow:var(--shadow);
+  padding:20px 24px;margin-bottom:16px;
+}
+.card h2{
+  font-size:13px;font-weight:600;text-transform:uppercase;
+  letter-spacing:.06em;color:var(--fg-muted);margin-bottom:16px;
+}
+
+/* FORM */
+.row{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0;}
+.field.grow{flex:1 1 120px;}
+.field.fixed{flex:0 0 auto;}
+label{font-size:12px;font-weight:500;color:var(--fg-muted);letter-spacing:.02em;}
+input[type=number],select{
+  width:100%;height:38px;padding:0 10px;
+  background:var(--input-bg);border:1px solid var(--border);border-radius:6px;
+  font-family:var(--mono);font-size:14px;color:var(--fg);
+  appearance:none;-webkit-appearance:none;outline:none;
+  transition:border-color .15s,box-shadow .15s;
+}
+select{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238892a4' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 10px center;
+  padding-right:28px;cursor:pointer;
+}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-light);}
+input[readonly]{background:var(--accent-light);border-color:transparent;color:var(--accent);font-weight:500;}
+.equals{font-size:20px;color:var(--fg-muted);padding-bottom:8px;flex:0 0 auto;}
+
+/* RESULTS */
+.result-box{background:var(--accent-light);border:1px solid transparent;border-radius:6px;padding:10px 14px;margin-top:14px;}
+.result-box .result-label{font-size:12px;color:var(--accent);font-weight:600;margin-bottom:4px;letter-spacing:.04em;text-transform:uppercase;}
+.result-box .result-value{font-family:var(--mono);font-size:22px;font-weight:500;color:var(--accent);font-variant-numeric:tabular-nums;word-break:break-all;}
+.result-box .result-note{font-size:12px;color:var(--fg-muted);margin-top:4px;}
+
+/* DILUTION */
+.solve-group{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;}
+@media(max-width:480px){.solve-group{grid-template-columns:1fr;}}
+.dilution-formula{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  font-family:var(--mono);font-size:15px;font-weight:500;
+  padding:12px;background:var(--bg);border-radius:6px;margin-bottom:16px;
+  flex-wrap:wrap;color:var(--fg-muted);
+}
+.dilution-formula .var{color:var(--accent);font-size:17px;}
+.solve-for-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;}
+.solve-btn{
+  padding:6px 12px;border-radius:20px;border:1.5px solid var(--border);
+  background:none;font-size:12px;font-family:var(--mono);color:var(--fg-muted);
+  cursor:pointer;transition:all .15s;
+}
+.solve-btn:hover{border-color:var(--accent);color:var(--accent);}
+.solve-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+
+/* MOLARITY */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
+@media(max-width:480px){.grid-2{grid-template-columns:1fr;}}
+.formula-display{
+  font-family:var(--mono);font-size:13px;background:var(--bg);border-radius:6px;
+  padding:10px 14px;color:var(--fg-muted);margin-bottom:14px;line-height:1.6;
+}
+
+/* BUTTONS */
+.btn-primary{
+  display:inline-flex;align-items:center;gap:6px;padding:9px 18px;
+  background:var(--accent);color:#fff;border:none;border-radius:6px;
+  font-family:var(--sans);font-size:14px;font-weight:500;cursor:pointer;transition:background .15s;
+}
+.btn-primary:hover{background:var(--accent-hover);}
+.error-box{
+  background:var(--warn-bg);border:1px solid var(--warn);border-radius:6px;
+  padding:10px 14px;font-size:13px;color:var(--warn);margin-top:12px;display:none;
+}
+.error-box.show{display:block;}
+
+/* UNIT CONVERSION */
+.conv-category{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;}
+.cat-btn{
+  padding:5px 11px;border-radius:20px;border:1.5px solid var(--border);
+  background:none;font-size:12px;font-weight:500;color:var(--fg-muted);
+  cursor:pointer;transition:all .15s;
+}
+.cat-btn:hover{border-color:var(--accent);color:var(--accent);}
+.cat-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+.conversion-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin-top:14px;}
+.conv-item{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px 12px;}
+.conv-item .cv-label{font-size:11px;font-weight:500;color:var(--fg-muted);margin-bottom:3px;letter-spacing:.03em;}
+.conv-item .cv-value{font-family:var(--mono);font-size:15px;font-weight:500;color:var(--fg);font-variant-numeric:tabular-nums;word-break:break-all;}
+.conv-item.source-item{border-color:var(--accent);background:var(--accent-light);}
+.conv-item.source-item .cv-value{color:var(--accent);}
+
+/* NOTES */
+.notes-ta{
+  width:100%;min-height:140px;resize:vertical;
+  background:var(--bg);border:1px solid var(--border);border-radius:6px;
+  font-family:var(--mono);font-size:12px;line-height:1.75;
+  color:var(--fg);padding:11px 14px;outline:none;transition:border-color .15s;
+}
+.notes-ta:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-light);}
+.notes-ta::placeholder{color:var(--fg-muted);}
+.notes-hint{font-size:11px;color:var(--fg-muted);margin-top:6px;}
+
+/* FOOTER */
+footer{max-width:760px;margin:24px auto 0;font-size:12px;color:var(--fg-muted);text-align:center;}
+
+/* ═══ CELL PASSAGING ═══ */
+.vessel-cats{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;}
+.vcat-btn{padding:5px 13px;border-radius:20px;border:1.5px solid var(--border);background:none;font-size:12px;font-weight:500;color:var(--fg-muted);cursor:pointer;transition:all .15s;}
+.vcat-btn:hover{border-color:var(--accent);color:var(--accent);}
+.vcat-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+.vessel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(102px,1fr));gap:9px;margin-bottom:18px;}
+.vessel-card{background:var(--bg);border:2px solid var(--border);border-radius:10px;padding:10px 8px 8px;cursor:pointer;text-align:center;transition:border-color .15s,background .15s;display:flex;flex-direction:column;align-items:center;gap:5px;}
+.vessel-card:hover{border-color:var(--accent);}
+.vessel-card.selected{border-color:var(--accent);background:var(--accent-light);}
+.vessel-card svg{width:64px;height:48px;flex-shrink:0;}
+.vessel-card .vc-name{font-size:12px;font-weight:600;color:var(--fg);line-height:1.2;}
+.vessel-card .vc-area{font-size:10px;color:var(--fg-muted);}
+.passage-step-hdr{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);margin-bottom:8px;display:flex;align-items:center;gap:6px;}
+.passage-step-hdr::before{content:attr(data-n);display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--accent);color:#fff;font-size:10px;font-weight:700;flex-shrink:0;}
+.psec{margin-bottom:20px;}
+.passage-results-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;}
+@media(max-width:480px){.passage-results-grid{grid-template-columns:1fr;}}
+.pres-card{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;}
+.pres-card.accent-card{background:var(--accent-light);border-color:var(--accent);}
+.pres-label{font-size:11px;color:var(--fg-muted);font-weight:500;margin-bottom:3px;}
+.pres-val{font-family:var(--mono);font-size:17px;font-weight:600;color:var(--fg);}
+.pres-card.accent-card .pres-val{color:var(--accent);}
+.pres-sub{font-size:11px;color:var(--fg-muted);margin-top:2px;}
+.passage-warn{background:var(--warn-bg);border:1px solid var(--warn);border-radius:6px;padding:9px 12px;font-size:12px;color:var(--warn);margin-top:12px;}
+.passage-ok{background:var(--success-bg);border:1px solid var(--success);border-radius:6px;padding:9px 12px;font-size:12px;color:var(--success);margin-top:12px;}
+.passage-err{background:var(--err-bg);border:1px solid var(--err);border-radius:6px;padding:9px 12px;font-size:12px;color:var(--err);margin-top:12px;font-weight:500;}
+.passage-detail-tbl{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px;}
+.passage-detail-tbl td{padding:5px 0;border-bottom:1px solid var(--border);vertical-align:top;}
+.passage-detail-tbl tr:last-child td{border-bottom:none;}
+.passage-detail-tbl td:first-child{color:var(--fg-muted);width:55%;}
+.passage-detail-tbl td:last-child{font-family:var(--mono);font-weight:500;text-align:right;}
+.seed-default-btn{font-size:11px;color:var(--accent);background:none;border:none;cursor:pointer;text-decoration:underline;padding:0;margin-left:6px;}
+.no-vessel-msg{color:var(--fg-muted);font-size:13px;padding:20px 0;text-align:center;}
+
+/* ─── Interactive well plate ─── */
+.plate-wrap{overflow-x:auto;margin-bottom:10px;user-select:none;-webkit-user-select:none;}
+.plate-grid{display:inline-grid;gap:0;border-collapse:separate;}
+.plate-grid .row-lbl,.plate-grid .col-lbl{
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:9px;color:var(--fg-muted);
+}
+.plate-grid .well{
+  border-radius:50%;border:1.5px solid var(--border);
+  background:var(--bg);cursor:pointer;
+  transition:border-color .1s,background .1s;box-sizing:border-box;
+}
+.plate-grid .well:hover{border-color:var(--accent);}
+.plate-grid .well.sel{background:var(--accent);border-color:var(--accent-hover);}
+.pass-well-summary{font-size:12px;color:var(--fg-muted);margin-top:4px;}
+.pass-well-summary strong{color:var(--accent);}
+.tab-notes-card h2{margin-bottom:10px;}
+
+/* ─── Multi-line cell suspension ─── */
+.pass-line-row{display:grid;gap:8px;align-items:flex-end;margin-bottom:10px;}
+.pline-txt{width:100%;height:38px;padding:0 10px;background:var(--input-bg);border:1px solid var(--border);border-radius:6px;font-family:var(--sans);font-size:14px;color:var(--fg);outline:none;transition:border-color .15s;box-sizing:border-box;}
+.pline-num{width:100%;height:38px;padding:0 8px;background:var(--input-bg);border:1px solid var(--border);border-radius:6px;font-family:var(--mono);font-size:14px;color:var(--fg);outline:none;transition:border-color .15s;box-sizing:border-box;}
+.pline-txt:focus,.pline-num:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-light);}
+.btn-add-line{display:inline-flex;align-items:center;gap:5px;padding:6px 13px;font-size:12px;font-weight:500;background:none;border:1.5px dashed var(--border);border-radius:6px;color:var(--fg-muted);cursor:pointer;transition:all .15s;margin-top:6px;font-family:var(--sans);}
+.btn-add-line:hover{border-color:var(--accent);color:var(--accent);}
+.btn-remove-line{background:none;border:1.5px solid var(--border);border-radius:6px;color:var(--fg-muted);cursor:pointer;height:38px;width:38px;font-size:16px;transition:all .15s;flex-shrink:0;font-family:var(--sans);}
+.btn-remove-line:hover{border-color:var(--warn);color:var(--warn);}
+.pass-line-result{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:8px;}
+.pass-line-result:last-child{margin-bottom:0;}
+.pass-line-result .plr-name{font-size:11px;font-weight:600;color:var(--fg-muted);letter-spacing:.05em;text-transform:uppercase;margin-bottom:8px;}
+.pass-line-result .plr-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+@media(max-width:420px){.pass-line-result .plr-grid{grid-template-columns:1fr;}}
+.pass-vol-overflow{background:var(--warn-bg);border:1px solid var(--warn);border-radius:6px;padding:8px 12px;font-size:12px;color:var(--warn);margin-top:8px;line-height:1.5;}
+.pass-media-hint{font-size:11px;color:var(--fg-muted);margin-top:4px;}
+
+/* ─── Brush selector ─── */
+.pass-brush-strip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
+.pass-brush-lbl{font-size:12px;color:var(--fg-muted);white-space:nowrap;font-weight:500;}
+.brush-chip{height:26px;padding:0 10px;font-size:11px;font-weight:500;border-radius:13px;border:1.5px solid var(--border);background:none;color:var(--fg-muted);cursor:pointer;font-family:var(--sans);transition:all .15s;display:inline-flex;align-items:center;gap:4px;}
+.brush-chip.active{border-color:var(--_bc,var(--accent));background:var(--_bc,var(--accent));color:#fff;}
+.brush-chip.erase-chip{border-style:dashed;}
+.brush-chip.erase-chip.active{background:var(--fg-muted);border-color:var(--fg-muted);border-style:solid;color:#fff;}
+/* ─── Well plate line colors ─── */
+.well.wl0{background:#3b82f6;border-color:#2563b8;}
+.well.wl1{background:#10b981;border-color:#047857;}
+.well.wl2{background:#f59e0b;border-color:#d97706;}
+.well.wl3{background:#8b5cf6;border-color:#7c3aed;}
+.well.wl4{background:#ef4444;border-color:#dc2626;}
+.well.wl5{background:#ec4899;border-color:#db2777;}
+/* ─── Well count badge (plates, multi-line) ─── */
+.pline-well-count{height:38px;padding:0 8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-family:var(--mono);font-size:14px;color:var(--fg-muted);display:flex;align-items:center;font-style:italic;}
+/* ─── Overflow concentration protocol ─── */
+.overflow-protocol{margin-top:8px;padding:8px 10px;background:rgba(0,0,0,.05);border-radius:5px;font-size:11px;line-height:1.7;white-space:pre-line;}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .overflow-protocol{background:rgba(255,255,255,.06);}}
+:root[data-theme=dark] .overflow-protocol{background:rgba(255,255,255,.06);}
+
+/* ═══ PRINT ═══ */
+@media print {
+  :root {
+    --bg:#fff;--surface:#fff;--border:#d0d4de;
+    --fg:#0d1019;--fg-muted:#4a5068;
+    --accent:#1a4fa0;--accent-light:#e8effe;
+    --warn:#b91c1c;--warn-bg:#fef2f2;
+    --input-bg:#f4f5f7;
+  }
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  body{background:#fff;padding:0;font-size:11pt;}
+  .no-print,
+  .tabs,
+  .hdr-r,
+  .btn-primary,
+  .solve-for-row,
+  .conv-category,
+  .error-box { display:none !important; }
+  header{
+    position:static;border-bottom:2px solid #1a4fa0;padding-bottom:8pt;margin-bottom:10pt;
+    display:flex;flex-direction:column;gap:4pt;
+  }
+  header h1{font-size:16pt;}
+  .card{box-shadow:none;border:1px solid #d0d4de;border-radius:4pt;margin-bottom:8pt;page-break-inside:avoid;}
+  .card h2{margin-bottom:10pt;}
+  .result-box{background:#e8effe !important;}
+  .notes-ta{min-height:unset;resize:none;max-height:none;overflow:visible;font-size:9pt;}
+  .panel{display:none !important;}
+  .panel.active{display:block !important;max-width:100%;}
+  .conversion-grid{grid-template-columns:repeat(3,1fr);}
+  .solve-group{grid-template-columns:1fr 1fr;}
+  @page{size:A4 portrait;margin:16mm 14mm;}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hdr-l">
+    <h1>Lab Calculator</h1>
+    <p>Unit conversion · Dilutions · Molarity · Beer–Lambert</p>
+  </div>
+  <div class="hdr-r">
+    <input class="exp-name-inp" id="expName" placeholder="Session / experiment name" autocomplete="off">
+    <input type="date" class="date-inp" id="expDate">
+    <button class="btn-export" onclick="window.print()">⬇ Export PDF</button>
+    <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="Toggle theme">☀</button>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab-btn active" role="tab" data-tab="convert">Unit Conversion</button>
+  <button class="tab-btn" role="tab" data-tab="dilution">Dilution (C₁V₁=C₂V₂)</button>
+  <button class="tab-btn" role="tab" data-tab="molarity">Molarity</button>
+  <button class="tab-btn" role="tab" data-tab="beers">Beer–Lambert</button>
+  <button class="tab-btn" role="tab" data-tab="passage">Cell Passaging</button>
+</nav>
+
+<!-- ═══ UNIT CONVERSION ═══ -->
+<section class="panel active" id="panel-convert">
+  <div class="card">
+    <h2>Unit Conversion</h2>
+    <div class="conv-category" role="group">
+      <button class="cat-btn active" data-cat="volume">Volume</button>
+      <button class="cat-btn" data-cat="mass">Mass</button>
+      <button class="cat-btn" data-cat="concentration">Concentration</button>
+      <button class="cat-btn" data-cat="temperature">Temperature</button>
+      <button class="cat-btn" data-cat="amount">Amount (mol)</button>
+      <button class="cat-btn" data-cat="length">Length</button>
+    </div>
+    <div class="row">
+      <div class="field grow">
+        <label for="conv-input">Value</label>
+        <input type="number" id="conv-input" placeholder="Enter value…" step="any" value="1">
+      </div>
+      <div class="field fixed">
+        <label for="conv-from-unit">From</label>
+        <select id="conv-from-unit"></select>
+      </div>
+    </div>
+    <div class="conversion-grid" id="conv-output-grid"></div>
+    <div class="error-box" id="conv-error">Please enter a valid number.</div>
+  </div>
+  <div class="card tab-notes-card">
+    <h2>Notes</h2>
+    <textarea class="notes-ta" id="notes-convert" placeholder="Notes for this calculation…"></textarea>
+  </div>
+</section>
+
+<!-- ═══ DILUTION ═══ -->
+<section class="panel" id="panel-dilution">
+  <div class="card">
+    <h2>Dilution Calculator</h2>
+    <div class="dilution-formula">
+      <span class="var">C₁</span><span> × </span><span class="var">V₁</span>
+      <span> = </span>
+      <span class="var">C₂</span><span> × </span><span class="var">V₂</span>
+    </div>
+    <p style="font-size:12px;color:var(--fg-muted);margin-bottom:10px;">Solve for:</p>
+    <div class="solve-for-row">
+      <button class="solve-btn" data-solve="C1">C₁</button>
+      <button class="solve-btn active" data-solve="V1">V₁</button>
+      <button class="solve-btn" data-solve="C2">C₂</button>
+      <button class="solve-btn" data-solve="V2">V₂</button>
+    </div>
+    <div class="solve-group">
+      <div class="field">
+        <label for="dil-c1">C₁ — Initial concentration</label>
+        <div style="display:flex;gap:6px;">
+          <input type="number" id="dil-c1" placeholder="e.g. 1000" step="any" style="flex:1;min-width:0;">
+          <select id="dil-c1-unit" style="width:90px;flex:0 0 auto;">
+            <option>M</option><option>mM</option><option selected>µM</option><option>nM</option>
+            <option>mg/mL</option><option>µg/mL</option><option>ng/mL</option><option>%</option><option>×</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="dil-v1">V₁ — Volume to take</label>
+        <div style="display:flex;gap:6px;">
+          <input type="number" id="dil-v1" placeholder="will be calculated" step="any" style="flex:1;min-width:0;" readonly>
+          <select id="dil-v1-unit" style="width:80px;flex:0 0 auto;">
+            <option>L</option><option>mL</option><option selected>µL</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="dil-c2">C₂ — Final concentration</label>
+        <div style="display:flex;gap:6px;">
+          <input type="number" id="dil-c2" placeholder="e.g. 10" step="any" style="flex:1;min-width:0;">
+          <select id="dil-c2-unit" style="width:90px;flex:0 0 auto;">
+            <option>M</option><option>mM</option><option selected>µM</option><option>nM</option>
+            <option>mg/mL</option><option>µg/mL</option><option>ng/mL</option><option>%</option><option>×</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="dil-v2">V₂ — Final volume</label>
+        <div style="display:flex;gap:6px;">
+          <input type="number" id="dil-v2" placeholder="e.g. 100" step="any" style="flex:1;min-width:0;">
+          <select id="dil-v2-unit" style="width:80px;flex:0 0 auto;">
+            <option>L</option><option>mL</option><option selected>µL</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <button class="btn-primary" id="dil-calc-btn">Calculate</button>
+    <div class="result-box" id="dil-result" style="display:none;margin-top:14px;">
+      <div class="result-label">Result</div>
+      <div class="result-value" id="dil-result-val"></div>
+      <div class="result-note" id="dil-result-note"></div>
+    </div>
+    <div class="error-box" id="dil-error"></div>
+  </div>
+  <div class="card tab-notes-card">
+    <h2>Notes</h2>
+    <textarea class="notes-ta" id="notes-dilution" placeholder="Notes for this calculation…"></textarea>
+  </div>
+</section>
+
+<!-- ═══ MOLARITY ═══ -->
+<section class="panel" id="panel-molarity">
+  <div class="card">
+    <h2>Molarity from Mass</h2>
+    <div class="formula-display">c (mol/L) = m (g) ÷ [MW (g/mol) × V (L)]</div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="mol-mass">Mass</label>
+        <div style="display:flex;gap:6px;">
+          <input type="number" id="mol-mass" placeholder="e.g. 5.84" step="any" style="flex:1;min-width:0;">
+          <select id="mol-mass-unit" style="width:70px;flex:0 0 auto;">
+            <option>g</option><option selected>mg</option><option>µg</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="mol-mw">Molecular weight</label>
+        <div style="display:flex;gap:6px;">
+          <input type="number" id="mol-mw" placeholder="g/mol" step="any" style="flex:1;min-width:0;">
+          <span style="line-height:38px;font-size:12px;color:var(--fg-muted);white-space:nowrap;">g/mol</span>
+        </div>
+      </div>
+      <div class="field">
+        <label for="mol-vol">Volume</label>
+        <div style="display:flex;gap:6px;">
+          <input type="number" id="mol-vol" placeholder="e.g. 1" step="any" style="flex:1;min-width:0;">
+          <select id="mol-vol-unit" style="width:70px;flex:0 0 auto;">
+            <option>L</option><option selected>mL</option><option>µL</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <button class="btn-primary" id="mol-calc-btn">Calculate</button>
+    <div class="result-box" id="mol-result" style="display:none;margin-top:14px;">
+      <div class="result-label">Concentration</div>
+      <div class="result-value" id="mol-result-val"></div>
+    </div>
+    <div class="error-box" id="mol-error"></div>
+  </div>
+
+  <div class="card">
+    <h2>Mass from Molarity</h2>
+    <div class="formula-display">m (g) = c (mol/L) × MW (g/mol) × V (L)</div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="m2-conc">Target concentration</label>
+        <div style="display:flex;gap:6px;">
+          <input type="number" id="m2-conc" placeholder="e.g. 10" step="any" style="flex:1;min-width:0;">
+          <select id="m2-conc-unit" style="width:80px;flex:0 0 auto;">
+            <option>M</option><option>mM</option><option selected>µM</option><option>nM</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="m2-mw">Molecular weight</label>
+        <div style="display:flex;gap:6px;">
+          <input type="number" id="m2-mw" placeholder="g/mol" step="any" style="flex:1;min-width:0;">
+          <span style="line-height:38px;font-size:12px;color:var(--fg-muted);white-space:nowrap;">g/mol</span>
+        </div>
+      </div>
+      <div class="field">
+        <label for="m2-vol">Volume</label>
+        <div style="display:flex;gap:6px;">
+          <input type="number" id="m2-vol" placeholder="e.g. 1" step="any" style="flex:1;min-width:0;">
+          <select id="m2-vol-unit" style="width:70px;flex:0 0 auto;">
+            <option>L</option><option selected>mL</option><option>µL</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <button class="btn-primary" id="m2-calc-btn">Calculate</button>
+    <div class="result-box" id="m2-result" style="display:none;margin-top:14px;">
+      <div class="result-label">Mass needed</div>
+      <div class="result-value" id="m2-result-val"></div>
+    </div>
+    <div class="error-box" id="m2-error"></div>
+  </div>
+  <div class="card tab-notes-card">
+    <h2>Notes</h2>
+    <textarea class="notes-ta" id="notes-molarity" placeholder="Notes for this calculation…"></textarea>
+  </div>
+</section>
+
+<!-- ═══ BEER–LAMBERT ═══ -->
+<section class="panel" id="panel-beers">
+  <div class="card">
+    <h2>Beer–Lambert Law</h2>
+    <div class="formula-display">A = ε × c × l</div>
+    <p style="font-size:12px;color:var(--fg-muted);margin-bottom:10px;">Solve for:</p>
+    <div class="solve-for-row" id="beer-solve-for">
+      <button class="solve-btn active" data-solve="A">A (absorbance)</button>
+      <button class="solve-btn" data-solve="c">c (concentration)</button>
+      <button class="solve-btn" data-solve="eps">ε (molar attenuation)</button>
+      <button class="solve-btn" data-solve="l">l (path length)</button>
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="beer-A">Absorbance (A)</label>
+        <input type="number" id="beer-A" placeholder="dimensionless" step="any" min="0">
+      </div>
+      <div class="field">
+        <label for="beer-eps">ε — molar attenuation (L mol⁻¹ cm⁻¹)</label>
+        <input type="number" id="beer-eps" placeholder="e.g. 21000" step="any" min="0">
+      </div>
+      <div class="field">
+        <label for="beer-c">c — concentration</label>
+        <div style="display:flex;gap:6px;">
+          <input type="number" id="beer-c" placeholder="e.g. 0.01" step="any" min="0" style="flex:1;min-width:0;">
+          <select id="beer-c-unit" style="width:80px;flex:0 0 auto;">
+            <option>M</option><option>mM</option><option selected>µM</option><option>nM</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="beer-l">l — path length (cm)</label>
+        <input type="number" id="beer-l" placeholder="e.g. 1" step="any" min="0" value="1">
+      </div>
+    </div>
+    <button class="btn-primary" id="beer-calc-btn">Calculate</button>
+    <div class="result-box" id="beer-result" style="display:none;margin-top:14px;">
+      <div class="result-label" id="beer-result-label">Result</div>
+      <div class="result-value" id="beer-result-val"></div>
+      <div class="result-note" id="beer-result-note"></div>
+    </div>
+    <div class="error-box" id="beer-error"></div>
+  </div>
+  <div class="card tab-notes-card">
+    <h2>Notes</h2>
+    <textarea class="notes-ta" id="notes-beers" placeholder="Notes for this calculation…"></textarea>
+  </div>
+</section>
+
+<!-- ═══ CELL PASSAGING ═══ -->
+<section class="panel" id="panel-passage">
+  <div class="card">
+    <h2>Cell Passaging Calculator</h2>
+
+    <!-- Step 1: Vessel type -->
+    <div class="psec">
+      <div class="passage-step-hdr" data-n="1">Select target vessel</div>
+      <div class="vessel-cats" id="vcats">
+        <button class="vcat-btn active" data-vcat="plates">Well Plates</button>
+        <button class="vcat-btn" data-vcat="flasks">Flasks</button>
+        <button class="vcat-btn" data-vcat="dishes">Dishes</button>
+      </div>
+      <div class="vessel-grid" id="vesselGrid"></div>
+    </div>
+
+    <!-- Step 2: Well plate (plates) OR vessel count (flasks/dishes) -->
+    <div class="psec" id="pass-step2-plate" style="display:none;">
+      <div class="passage-step-hdr" data-n="2">Select wells to seed</div>
+      <div id="pass-brush-strip" class="pass-brush-strip" style="display:none;"></div>
+      <div class="plate-wrap">
+        <div class="plate-grid" id="pass-plate-grid"></div>
+      </div>
+      <div class="pass-well-summary" id="pass-well-summary"><strong>0</strong> wells selected — click or drag to toggle</div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+        <button class="seed-default-btn" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:5px;background:none;cursor:pointer;color:var(--fg-muted);" onclick="passSelectAll()">Select all</button>
+        <button class="seed-default-btn" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:5px;background:none;cursor:pointer;color:var(--fg-muted);" onclick="passSelectNone()">Clear</button>
+      </div>
+    </div>
+    <div class="psec" id="pass-step2-count" style="display:none;">
+      <div class="passage-step-hdr" data-n="2">Number of vessels</div>
+      <div class="row">
+        <div class="field" style="max-width:160px;">
+          <label for="pass-n-vessels">Count</label>
+          <input type="number" id="pass-n-vessels" value="1" min="1" step="1" placeholder="1">
+        </div>
+        <div style="padding-bottom:9px;font-size:13px;color:var(--fg-muted);align-self:flex-end;" id="pass-vessel-label">vessel selected</div>
+      </div>
+    </div>
+
+    <!-- Step 3: Cell suspensions (multi-line) -->
+    <div class="psec">
+      <div class="passage-step-hdr" data-n="3">Cell suspensions</div>
+      <div id="pass-lines-list"></div>
+      <button class="btn-add-line" onclick="addPassLine()">+ Add cell line</button>
+      <div class="row" style="margin-top:14px;align-items:flex-end;gap:10px;flex-wrap:wrap;">
+        <div class="field" style="max-width:260px;">
+          <label for="pass-media-vol" id="pass-media-vol-lbl">Media per well</label>
+          <div style="display:flex;gap:6px;">
+            <input type="number" id="pass-media-vol" step="any" min="0" placeholder="mL (vessel default)" style="flex:1;min-width:0;">
+            <span id="pass-media-vol-unit" style="line-height:38px;font-size:12px;color:var(--fg-muted);white-space:nowrap;">mL</span>
+          </div>
+          <div class="pass-media-hint" id="pass-media-vol-hint"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 4: Seeding density -->
+    <div class="psec">
+      <div class="passage-step-hdr" data-n="4">Target seeding density</div>
+      <div class="row">
+        <div class="field" style="max-width:260px;">
+          <label for="pass-seed" id="pass-seed-label">
+            Cells per well
+            <button class="seed-default-btn" id="pass-seed-reset" onclick="resetPassSeed()">↩ Gibco default</button>
+          </label>
+          <input type="number" id="pass-seed" placeholder="select a vessel first" step="any" min="0">
+        </div>
+        <div style="padding-bottom:9px;font-size:12px;color:var(--fg-muted);align-self:flex-end;" id="pass-seed-hint"></div>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div id="pass-results" style="display:none;">
+      <div style="height:1px;background:var(--border);margin-bottom:16px;"></div>
+      <div class="passage-step-hdr" data-n="✓" style="color:var(--success);">Results</div>
+      <div class="passage-results-grid" id="pass-res-grid"></div>
+      <div id="pass-status-msg"></div>
+      <table class="passage-detail-tbl" id="pass-detail-tbl"></table>
+    </div>
+    <div id="pass-no-vessel" class="no-vessel-msg">Select a vessel above to begin.</div>
+  </div>
+  <div class="card tab-notes-card">
+    <h2>Notes</h2>
+    <textarea class="notes-ta" id="notes-passage" placeholder="Notes for this experiment…"></textarea>
+  </div>
+</section>
+
+<footer>Lab Calculator · values rounded to 6 significant figures</footer>
+
+<script>
+// ── Cell Passaging ────────────────────────────────────────────────────────────
+const VESSELS={
+  plates:[
+    {id:'p6',   name:'6-well',   area:9.6,   wells:6,   seed:3e5,   confluency:1.2e6,  media:[1,3],     trypsin:1,    versene:1,    rows:2, cols:3},
+    {id:'p12',  name:'12-well',  area:3.5,   wells:12,  seed:1e5,   confluency:5e5,    media:[1,2],     trypsin:0.7,  versene:0.7,  rows:3, cols:4},
+    {id:'p24',  name:'24-well',  area:1.9,   wells:24,  seed:5e4,   confluency:2.4e5,  media:[0.5,1],   trypsin:0.25, versene:0.25, rows:4, cols:6},
+    {id:'p48',  name:'48-well',  area:1.1,   wells:48,  seed:3e4,   confluency:1.2e5,  media:[0.2,0.4], trypsin:0.15, versene:0.15, rows:6, cols:8},
+    {id:'p96',  name:'96-well',  area:0.32,  wells:96,  seed:1e4,   confluency:4e4,    media:[0.1,0.2], trypsin:0.075,versene:0.075,rows:8, cols:12},
+    {id:'p384', name:'384-well', area:0.084, wells:384, seed:1800,  confluency:7200,   media:[0.08],    trypsin:0.015,versene:0.015,rows:16,cols:24},
+  ],
+  flasks:[
+    {id:'t25',  name:'T-25',  area:25,  wells:1, seed:7e5,   confluency:2.8e6,  media:[3,5],   trypsin:3,  versene:3},
+    {id:'t75',  name:'T-75',  area:75,  wells:1, seed:2.1e6, confluency:8.4e6,  media:[8,15],  trypsin:5,  versene:5},
+    {id:'t175', name:'T-175', area:175, wells:1, seed:4.9e6, confluency:23.3e6, media:[35,53], trypsin:17, versene:17},
+    {id:'t225', name:'T-225', area:225, wells:1, seed:6.3e6, confluency:30e6,   media:[45,68], trypsin:22, versene:22},
+  ],
+  dishes:[
+    {id:'d35',  name:'35 mm',  area:8.8,  wells:1, seed:3e5,   confluency:1.2e6, media:[2],  trypsin:1,  versene:1},
+    {id:'d60',  name:'60 mm',  area:21.5, wells:1, seed:8e5,   confluency:3.2e6, media:[5],  trypsin:3,  versene:3},
+    {id:'d100', name:'100 mm', area:56.7, wells:1, seed:2.2e6, confluency:8.8e6, media:[12], trypsin:5,  versene:5},
+    {id:'d150', name:'150 mm', area:145,  wells:1, seed:5e6,   confluency:20e6,  media:[30], trypsin:10, versene:10},
+  ],
+};
+
+let passVessel=null, passVcat='plates';
+
+// Well selection state — passWellLines: {wellIdx: lineId}
+let passWellLines={};
+let passActiveBrush=0; // lineId being painted; -1 = erase
+const passPlate={painting:false, erasing:false};
+
+// Line colors (light and dark sets)
+const LINE_COLORS_LIGHT=['#3b82f6','#10b981','#f59e0b','#8b5cf6','#ef4444','#ec4899'];
+const LINE_COLORS_DARK =['#60a5fa','#34d399','#fbbf24','#a78bfa','#f87171','#f472b6'];
+function getLineColor(idx){
+  const dark=(window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches)||document.documentElement.dataset.theme==='dark';
+  return (dark?LINE_COLORS_DARK:LINE_COLORS_LIGHT)[idx%6];
+}
+// CSS class name for a line index
+function wellLineClass(lineIdx){ return lineIdx>=0?'wl'+Math.min(lineIdx,5):''; }
+
+// Multi-line cell suspensions
+let passLines=[{id:0,name:'',density:'',vol:'',nUnits:''}];
+let _passLineId=1;
+
+function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+function renderPassLines(){
+  const list=document.getElementById('pass-lines-list');
+  if(!list) return;
+  const isPlate=passVcat==='plates';
+  const unitWord=isPlate?'wells':'vessels';
+  const multi=passLines.length>1;
+  let html='';
+  passLines.forEach((ln,i)=>{
+    const ph=`Cell line ${String.fromCharCode(65+i)}`;
+    const cols=multi
+      ?`grid-template-columns:1.3fr 1.7fr 1fr 0.9fr 38px;`
+      :`grid-template-columns:1.3fr 1.7fr 1fr;`;
+    html+=`<div class="pass-line-row" id="pline-${ln.id}" style="${cols}">`;
+    html+=`<div class="field"><label>Name</label><input type="text" placeholder="${ph}" value="${escHtml(ln.name)}" class="pline-txt" oninput="passLineField(${ln.id},'name',this.value)"></div>`;
+    html+=`<div class="field"><label>Concentration (cells/mL)</label><div style="display:flex;gap:4px;align-items:center;"><input type="number" placeholder="e.g. 2.5e5" step="any" min="0" value="${escHtml(ln.density)}" class="pline-num" style="flex:1;" oninput="passLineField(${ln.id},'density',this.value)"><span style="font-size:11px;color:var(--fg-muted);white-space:nowrap;">c/mL</span></div></div>`;
+    html+=`<div class="field"><label>Vol. avail. (mL)</label><input type="number" placeholder="mL" step="any" min="0" value="${escHtml(ln.vol)}" class="pline-num" oninput="passLineField(${ln.id},'vol',this.value)"></div>`;
+    if(multi){
+      if(isPlate){
+        const wc=Object.values(passWellLines).filter(lid=>lid===ln.id).length;
+        html+=`<div class="field"><label># wells</label><div class="pline-well-count">${wc}</div></div>`;
+      } else {
+        html+=`<div class="field"><label># ${unitWord}</label><input type="number" placeholder="auto" step="1" min="1" value="${escHtml(ln.nUnits)}" class="pline-num" oninput="passLineField(${ln.id},'nUnits',this.value)"></div>`;
+      }
+      html+=`<button class="btn-remove-line" onclick="removePassLine(${ln.id})" title="Remove" style="align-self:flex-end;">×</button>`;
+    }
+    html+=`</div>`;
+  });
+  list.innerHTML=html;
+}
+
+function passLineField(id,field,value){
+  const ln=passLines.find(l=>l.id===id);
+  if(ln) ln[field]=value;
+  calcPassage();
+}
+function addPassLine(){
+  passLines.push({id:_passLineId++,name:'',density:'',vol:'',nUnits:''});
+  renderPassBrush();
+  renderPassLines();
+  renderPassPlate();
+  updateWellSummary();
+  calcPassage();
+}
+function removePassLine(id){
+  if(passLines.length<=1) return;
+  // Unassign wells that belonged to this line
+  for(const idx in passWellLines){ if(passWellLines[idx]===id) delete passWellLines[idx]; }
+  passLines=passLines.filter(l=>l.id!==id);
+  // Fix active brush if it pointed to removed line
+  if(passActiveBrush===id) passActiveBrush=passLines[0]?.id??0;
+  renderPassBrush();
+  renderPassLines();
+  renderPassPlate();
+  updateWellSummary();
+  calcPassage();
+}
+
+function getSeed(){
+  const el=document.getElementById('pass-seed');
+  if(!el) return passVessel?passVessel.seed:NaN;
+  const v=parseFloat(el.value);
+  return isFinite(v)&&v>0?v:(passVessel?passVessel.seed:NaN);
+}
+const PLATE_UL_WELLS=new Set([24,48,96,384]);
+function mediaUseUL(){
+  return passVcat==='plates'&&passVessel&&PLATE_UL_WELLS.has(passVessel.wells);
+}
+function getMediaVol(){
+  const inp=document.getElementById('pass-media-vol');
+  if(!inp) return passVessel?passVessel.media[0]:0.1;
+  const v=parseFloat(inp.value);
+  const raw=isFinite(v)&&v>0?v:null;
+  const def=passVessel?passVessel.media[0]:0.1;
+  if(raw===null) return def;
+  return mediaUseUL()?raw/1000:raw;
+}
+function updateMediaVolUnit(){
+  const ul=mediaUseUL();
+  const unitEl=document.getElementById('pass-media-vol-unit');
+  if(unitEl) unitEl.textContent=ul?'µL':'mL';
+  const inp=document.getElementById('pass-media-vol');
+  const hintEl=document.getElementById('pass-media-vol-hint');
+  if(passVessel){
+    const med=passVessel.media;
+    const toDisp=v=>ul?sigfig(v*1000,3)+' µL':fmtVol(v);
+    const hint=med.length>1
+      ?`Gibco default: ${toDisp(med[0])} – ${toDisp(med[1])}`
+      :`Gibco default: ${toDisp(med[0])}`;
+    if(hintEl) hintEl.textContent=hint;
+    if(inp&&!inp.value){
+      inp.placeholder=`${toDisp(med[0])} (default)`;
+    }
+  }
+}
+
+// Returns HTML for a dilution-suggestion box when vol < 1 µL
+const PIPETTE_THRESHOLD=0.001; // 1 µL in mL
+const NICE_FACTORS=[2,5,10,20,50,100,200,500,1000,2000,5000,10000,50000,100000,500000,1000000];
+// Nice round working volumes for dilution prep (in mL)
+const NICE_WORK_VOLS=[0.05,0.1,0.2,0.5,1,2,5,10,20,50];
+function dilutionSuggestionHTML(volPerUnit, density, unitWord, n){
+  if(volPerUnit>=PIPETTE_THRESHOLD) return '';
+  const nWells=n||1;
+  // pick up to 3 dilution factors: first ≥1 µL, first ≥5 µL, first ≥20 µL per well
+  const targets=[PIPETTE_THRESHOLD, PIPETTE_THRESHOLD*5, PIPETTE_THRESHOLD*20];
+  const picks=[];
+  for(const t of targets){
+    for(const f of NICE_FACTORS){
+      if(volPerUnit*f>=t&&!picks.includes(f)){picks.push(f);break;}
+    }
+  }
+  if(!picks.length) return '';
+  const lines=picks.map(f=>{
+    const volPerWellDiluted=volPerUnit*f;  // mL of diluted stock per well
+    const dilutedDensity=density/f;
+    // Find a nice round working volume (with ~20% buffer) sufficient for all wells
+    const minVol=volPerWellDiluted*nWells*1.2;
+    const workVol=NICE_WORK_VOLS.find(v=>v>=minVol)||NICE_WORK_VOLS[NICE_WORK_VOLS.length-1];
+    const stockVol=workVol/f;          // volume of original stock to take
+    const mediaAdd=workVol-stockVol;   // volume of media to add
+    const unitPlural=nWells===1?unitWord:`${unitWord}s`;
+    const mmPart=nWells>1
+      ?` → master mix: <strong>${fmtVol(volPerWellDiluted*nWells)}</strong> total for ${nWells} ${unitPlural}, <strong>${fmtVol(volPerWellDiluted)}</strong> per ${unitWord}`
+      :``;
+    return `<strong>1:${f.toLocaleString()}</strong> — take <strong>${fmtVol(stockVol)}</strong> stock + <strong>${fmtVol(mediaAdd)}</strong> media = ${fmtVol(workVol)} at ${sigfig(dilutedDensity,3)} cells/mL${mmPart}`;
+  }).join('\n');
+  return `<div class="pass-vol-overflow">💉 Vol per ${unitWord} (${fmtVol(volPerUnit)}) is below 1 µL — stock too concentrated to pipette directly. Suggested dilutions:<div class="overflow-protocol">${lines}</div></div>`;
+}
+
+function wellPlateSVG(rows,cols){
+  const W=64,H=48,pad=4;
+  const cw=(W-2*pad)/cols, ch=(H-2*pad)/rows;
+  const r=Math.max(0.6,Math.min(cw,ch)/2*0.72);
+  let circles='';
+  for(let row=0;row<rows;row++) for(let col=0;col<cols;col++){
+    const cx=pad+col*cw+cw/2, cy=pad+row*ch+ch/2;
+    circles+=`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}"/>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <rect x="1" y="1" width="${W-2}" height="${H-2}" rx="4" ry="4" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/>
+    <g fill="currentColor" opacity=".7">${circles}</g></svg>`;
+}
+function flaskSVG(label){
+  return `<svg viewBox="0 0 64 48" xmlns="http://www.w3.org/2000/svg">
+    <rect x="10" y="4" width="44" height="32" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" opacity=".5"/>
+    <rect x="10" y="30" width="44" height="6" rx="0" fill="currentColor" opacity=".15"/>
+    <line x1="10" y1="36" x2="10" y2="44" stroke="currentColor" stroke-width="1.8" opacity=".5"/>
+    <line x1="54" y1="36" x2="54" y2="44" stroke="currentColor" stroke-width="1.8" opacity=".5"/>
+    <line x1="10" y1="44" x2="54" y2="44" stroke="currentColor" stroke-width="1.8" opacity=".5"/>
+    <text x="32" y="21" text-anchor="middle" dominant-baseline="middle" font-size="9" font-family="IBM Plex Sans,sans-serif" font-weight="600" fill="currentColor" opacity=".8">${label}</text>
+  </svg>`;
+}
+function dishSVG(label){
+  return `<svg viewBox="0 0 64 48" xmlns="http://www.w3.org/2000/svg">
+    <ellipse cx="32" cy="28" rx="26" ry="14" fill="none" stroke="currentColor" stroke-width="1.8" opacity=".5"/>
+    <ellipse cx="32" cy="26" rx="26" ry="5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".3"/>
+    <ellipse cx="32" cy="28" rx="26" ry="14" fill="currentColor" opacity=".07"/>
+    <text x="32" y="28" text-anchor="middle" dominant-baseline="middle" font-size="9" font-family="IBM Plex Sans,sans-serif" font-weight="600" fill="currentColor" opacity=".8">${label}</text>
+  </svg>`;
+}
+function vesselSVG(v,cat){
+  if(cat==='flasks') return flaskSVG(v.name);
+  if(cat==='dishes') return dishSVG(v.name);
+  return wellPlateSVG(v.rows,v.cols);
+}
+
+// ── Brush selector ────────────────────────────────────────────────────────────
+function renderPassBrush(){
+  const strip=document.getElementById('pass-brush-strip');
+  if(!strip) return;
+  const isPlate=passVcat==='plates';
+  const multi=passLines.length>1;
+  if(!isPlate||!multi){strip.style.display='none';return;}
+  strip.style.display='flex';
+  let html='<span class="pass-brush-lbl">Paint:</span>';
+  passLines.forEach((ln,i)=>{
+    const clr=getLineColor(i);
+    const lname=escHtml(ln.name||`Line ${String.fromCharCode(65+i)}`);
+    const active=passActiveBrush===ln.id;
+    html+=`<button class="brush-chip${active?' active':''}" style="--_bc:${clr}" onclick="setPassBrush(${ln.id})">● ${lname}</button>`;
+  });
+  const eraseActive=passActiveBrush===-1;
+  html+=`<button class="brush-chip erase-chip${eraseActive?' active':''}" onclick="setPassBrush(-1)">✕ Erase</button>`;
+  strip.innerHTML=html;
+}
+function setPassBrush(lineId){
+  passActiveBrush=lineId;
+  renderPassBrush();
+}
+
+// ── Interactive plate grid ────────────────────────────────────────────────────
+function renderPassPlate(){
+  if(!passVessel||passVcat!=='plates'){return;}
+  renderPassBrush();
+  const v=passVessel;
+  const {rows,cols}=v;
+  const wellPx=cols<=6?40:cols<=12?28:cols<=24?18:12;
+  const gap=cols<=6?5:cols<=12?4:cols<=24?3:2;
+  const labelPx=20;
+  const grid=document.getElementById('pass-plate-grid');
+  grid.style.display='grid';
+  grid.style.gridTemplateColumns=`${labelPx}px `+'repeat('+cols+`, ${wellPx}px)`;
+  grid.style.gridTemplateRows=`${labelPx}px `+'repeat('+rows+`, ${wellPx}px)`;
+  grid.style.gap=gap+'px';
+
+  const ROWLBLS='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let html='<div class="col-lbl"></div>';
+  for(let c=0;c<cols;c++) html+=`<div class="col-lbl" style="font-size:${labelPx<=16?8:9}px">${c+1}</div>`;
+  for(let r=0;r<rows;r++){
+    html+=`<div class="row-lbl" style="font-size:${labelPx<=16?8:9}px">${ROWLBLS[r]||''}</div>`;
+    for(let c=0;c<cols;c++){
+      const idx=r*cols+c;
+      const lid=passWellLines[idx];
+      const lineIdx=lid!==undefined?passLines.findIndex(l=>l.id===lid):-1;
+      const cls=wellLineClass(lineIdx);
+      html+=`<div class="well${cls?' '+cls:''}" data-idx="${idx}" style="width:${wellPx}px;height:${wellPx}px;"></div>`;
+    }
+  }
+  grid.innerHTML=html;
+
+  // Drag-paint events
+  grid.querySelectorAll('.well').forEach(el=>{
+    el.addEventListener('mousedown',e=>{
+      e.preventDefault();
+      const idx=+el.dataset.idx;
+      // Erasing if: erase brush active, OR well already has this brush's line
+      passPlate.erasing=(passActiveBrush===-1)||(passWellLines[idx]===passActiveBrush);
+      passPlate.painting=true;
+      paintWell(idx, passPlate.erasing?'erase':'paint');
+    });
+    el.addEventListener('mouseenter',()=>{
+      if(!passPlate.painting) return;
+      paintWell(+el.dataset.idx, passPlate.erasing?'erase':'paint');
+    });
+    el.addEventListener('touchstart',e=>{e.preventDefault();},{passive:false});
+  });
+  updateWellSummary();
+}
+
+function paintWell(idx, mode){
+  if(mode==='erase'){
+    delete passWellLines[idx];
+  } else {
+    if(passActiveBrush===-1) delete passWellLines[idx];
+    else passWellLines[idx]=passActiveBrush;
+  }
+  // Update DOM well appearance
+  const el=document.querySelector(`.plate-grid .well[data-idx="${idx}"]`);
+  if(el){
+    // Remove all line classes
+    el.className='well';
+    const lid=passWellLines[idx];
+    if(lid!==undefined){
+      const li=passLines.findIndex(l=>l.id===lid);
+      const cls=wellLineClass(li);
+      if(cls) el.classList.add(cls);
+    }
+  }
+  updateWellSummary();
+  // Refresh nUnits display in renderPassLines if plate+multi
+  if(passVcat==='plates'&&passLines.length>1) renderPassLines();
+  calcPassage();
+}
+
+document.addEventListener('mouseup',()=>{ passPlate.painting=false; });
+
+function updateWellSummary(){
+  const total=passVessel?passVessel.wells:0;
+  const assigned=Object.keys(passWellLines).length;
+  const multi=passLines.length>1;
+  const isPlate=passVcat==='plates';
+  const el=document.getElementById('pass-well-summary');
+  if(!el) return;
+  if(multi&&isPlate){
+    const parts=passLines.map((ln,i)=>{
+      const cnt=Object.values(passWellLines).filter(lid=>lid===ln.id).length;
+      const lname=ln.name||`Line ${String.fromCharCode(65+i)}`;
+      return `${escHtml(lname)}: <strong>${cnt}</strong>`;
+    }).join(' &nbsp;|&nbsp; ');
+    el.innerHTML=`<strong>${assigned}</strong> wells assigned — ${parts}`;
+  } else {
+    el.innerHTML=`<strong>${assigned}</strong> of ${total} wells selected — click or drag to toggle`;
+  }
+}
+
+function passSelectAll(){
+  if(!passVessel||passVcat!=='plates') return;
+  const lid=passActiveBrush>=0?passActiveBrush:passLines[0].id;
+  for(let i=0;i<passVessel.wells;i++) passWellLines[i]=lid;
+  renderPassPlate(); updateWellSummary(); calcPassage();
+}
+function passSelectNone(){
+  passWellLines={};
+  renderPassPlate(); updateWellSummary(); calcPassage();
+}
+
+// ── Vessel grid (selector cards) ─────────────────────────────────────────────
+function renderVesselGrid(){
+  const grid=document.getElementById('vesselGrid');
+  const vessels=VESSELS[passVcat];
+  grid.innerHTML=vessels.map(v=>`
+    <div class="vessel-card${passVessel&&passVessel.id===v.id?' selected':''}" onclick="selectVessel('${v.id}')">
+      ${vesselSVG(v,passVcat)}
+      <div class="vc-name">${v.name}</div>
+      <div class="vc-area">${v.area} cm²</div>
+    </div>`).join('');
+  // Show/hide step 2 variant
+  const isPlate=passVcat==='plates';
+  document.getElementById('pass-step2-plate').style.display=isPlate&&passVessel?'':'none';
+  document.getElementById('pass-step2-count').style.display=!isPlate&&passVessel?'':'none';
+  // Update seed label
+  const lbl=document.getElementById('pass-seed-label');
+  if(lbl) lbl.firstChild.textContent=isPlate?'Cells per well\n':'Cells per vessel\n';
+  updatePassageLabel();
+}
+
+function selectVessel(id){
+  const all=[...VESSELS.plates,...VESSELS.flasks,...VESSELS.dishes];
+  passVessel=all.find(v=>v.id===id)||null;
+  passWellLines={};
+  passActiveBrush=passLines[0]?.id??0;
+  renderVesselGrid();
+  if(passVessel){
+    const el=document.getElementById('pass-seed');
+    if(!el.dataset.userEdited) el.value=passVessel.seed;
+    document.getElementById('pass-seed-hint').textContent=
+      `Gibco default: ${fmtCells(passVessel.seed)} — confluency: ${fmtCells(passVessel.confluency)}`;
+    document.getElementById('pass-no-vessel').style.display='none';
+    // Media vol unit + hint (clear input when unit context changes)
+    const medInp=document.getElementById('pass-media-vol');
+    const prevUL=medInp&&medInp.dataset.wasUL==='1';
+    const nowUL=PLATE_UL_WELLS.has(passVessel.wells)&&passVcat==='plates';
+    if(medInp&&prevUL!==nowUL){medInp.value='';medInp.dataset.wasUL=nowUL?'1':'0';}
+    updateMediaVolUnit();
+    if(passVcat==='plates'){
+      document.getElementById('pass-step2-plate').style.display='';
+      renderPassPlate();
+    } else {
+      document.getElementById('pass-step2-count').style.display='';
+    }
+  }
+  renderPassLines();
+  calcPassage();
+}
+
+function resetPassSeed(){
+  if(!passVessel) return;
+  const el=document.getElementById('pass-seed');
+  el.value=passVessel.seed;
+  el.dataset.userEdited='';
+  calcPassage();
+}
+
+document.querySelectorAll('.vcat-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.vcat-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    passVcat=btn.dataset.vcat;
+    passVessel=null;
+    passWellLines={};
+    passActiveBrush=passLines[0]?.id??0;
+    renderVesselGrid();
+    renderPassLines();
+    document.getElementById('pass-results').style.display='none';
+    document.getElementById('pass-no-vessel').style.display='';
+    document.getElementById('pass-seed-hint').textContent='';
+    document.getElementById('pass-step2-plate').style.display='none';
+    document.getElementById('pass-step2-count').style.display='none';
+    const hintEl=document.getElementById('pass-media-vol-hint');
+    if(hintEl) hintEl.textContent='';
+    const medLbl=document.getElementById('pass-media-vol-lbl');
+    if(medLbl) medLbl.textContent=passVcat==='plates'?'Media per well':'Media per vessel';
+    const medInp=document.getElementById('pass-media-vol');
+    if(medInp){medInp.value='';medInp.dataset.wasUL='0';}
+    const unitEl=document.getElementById('pass-media-vol-unit');
+    if(unitEl) unitEl.textContent='mL';
+    const hintEl2=document.getElementById('pass-media-vol-hint');
+    if(hintEl2) hintEl2.textContent='';
+  });
+});
+
+function updatePassageLabel(){
+  const lbl=document.getElementById('pass-vessel-label');
+  if(!lbl||!passVessel) return;
+  const n=parseInt(document.getElementById('pass-n-vessels').value)||1;
+  const label=passVcat==='flasks'?`${passVessel.name} flask${n!==1?'s':''}`:`${passVessel.name} dish${n!==1?'es':''}`;
+  lbl.textContent=label;
+}
+
+function fmtCells(n){
+  if(n>=1e6) return sigfig(n/1e6,3)+' × 10⁶ cells';
+  if(n>=1e3) return sigfig(n/1e3,3)+' × 10³ cells';
+  return n+' cells';
+}
+function fmtVol(ml){
+  if(ml<1&&ml>0) return sigfig(ml*1000,3)+' µL';
+  return sigfig(ml,3)+' mL';
+}
+
+function calcPassage(){
+  if(!passVessel){document.getElementById('pass-results').style.display='none';return;}
+  const seed=getSeed();
+  if(!isFinite(seed)||seed<=0){document.getElementById('pass-results').style.display='none';return;}
+
+  const isPlate=passVcat==='plates';
+  const unitWord=isPlate?'well':'vessel';
+
+  // Total selection / vessel count
+  let totalN;
+  if(isPlate){
+    totalN=Object.keys(passWellLines).length;
+    if(totalN===0){document.getElementById('pass-results').style.display='none';return;}
+  } else {
+    totalN=Math.max(1,parseInt(document.getElementById('pass-n-vessels').value)||1);
+    updatePassageLabel();
+  }
+
+  const mediaVol=getMediaVol();
+  const multi=passLines.length>1;
+
+  // Filter lines with a concentration entered
+  const validLines=passLines.filter(ln=>{const d=parseFloat(ln.density);return isFinite(d)&&d>0;});
+  if(validLines.length===0){document.getElementById('pass-results').style.display='none';return;}
+
+  // Per-line calculations
+  const lineRes=validLines.map(ln=>{
+    const density=parseFloat(ln.density);
+    const volAvail=parseFloat(ln.vol);
+    const hasVol=isFinite(volAvail)&&volAvail>0;
+    // For plates+multi: count wells assigned to this line; else use vessel count or nUnits
+    let n;
+    if(isPlate&&multi){
+      n=Object.values(passWellLines).filter(lid=>lid===ln.id).length;
+    } else if(multi&&ln.nUnits!==''&&ln.nUnits!==null&&ln.nUnits!==undefined){
+      n=Math.max(1,parseInt(ln.nUnits)||1);
+    } else {
+      n=totalN;
+    }
+    const volPerUnit=seed/density;
+    const totalVolNeeded=volPerUnit*n;
+    const totalCells=hasVol?density*volAvail:null;
+    const totalNeeded=seed*n;
+    const enough=totalCells!==null&&totalCells>=totalNeeded;
+    const volOverflow=volPerUnit>mediaVol;
+    const volRemaining=hasVol?volAvail-totalVolNeeded:null;
+    const cellsRemaining=hasVol?totalCells-totalNeeded:null;
+    const mediaToAdd=Math.max(0,mediaVol-volPerUnit);
+    return {ln,density,volAvail,hasVol,n,volPerUnit,totalVolNeeded,totalCells,totalNeeded,enough,volOverflow,volRemaining,cellsRemaining,mediaToAdd};
+  });
+
+  // ── Build results HTML ────────────────────────────────────────────────────────
+  const resGrid=document.getElementById('pass-res-grid');
+  let html='';
+
+  if(!multi){
+    const r=lineRes[0];
+    // Volume overflow warning at top (suppress if not enough cells — red box already covers it)
+    if(r.volOverflow&&(!r.hasVol||r.enough)){
+      const C2=seed/mediaVol; // target concentration
+      const needConc=C2>r.density; // stock too dilute → must concentrate
+      const verb=needConc?'Concentrate':'Dilute';
+      const V_total_stock=r.totalVolNeeded; // total stock to take (mL)
+      const V_final=r.n*mediaVol; // total final volume after adjustment (mL)
+      const V_diluent=V_final-V_total_stock; // negative if concentrating
+      let protocolLines;
+      if(needConc){
+        protocolLines=`Take ${fmtVol(V_total_stock)} of stock (at ${sigfig(r.density,3)} cells/mL)\nCentrifuge (e.g. 300 g × 5 min) · Aspirate supernatant\nResuspend pellet in ${fmtVol(V_final)} of fresh media\n→ ${sigfig(C2,3)} cells/mL · Add ${fmtVol(mediaVol)} per ${unitWord}`;
+      } else {
+        protocolLines=`Take ${fmtVol(V_total_stock)} of stock (at ${sigfig(r.density,3)} cells/mL)\nAdd ${fmtVol(Math.abs(V_diluent))} of fresh media · Mix well\n→ ${sigfig(C2,3)} cells/mL · Add ${fmtVol(mediaVol)} per ${unitWord}`;
+      }
+      html+=`<div style="grid-column:1/-1;"><div class="pass-vol-overflow">⚠ Vol needed per ${unitWord} (${fmtVol(r.volPerUnit)}) exceeds media target (${fmtVol(mediaVol)}). ${verb} to <strong>${sigfig(C2,3)} cells/mL</strong> before seeding.<div class="overflow-protocol">🧪 Protocol for ${r.n} ${unitWord}${r.n!==1?'s':''}:\n${protocolLines}</div></div></div>`;
+    }
+    html+=`
+      <div class="pres-card accent-card">
+        <div class="pres-label">Volume per ${unitWord}</div>
+        <div class="pres-val">${fmtVol(r.volPerUnit)}</div>
+        <div class="pres-sub">${fmtCells(seed)} / ${unitWord}</div>
+      </div>
+      <div class="pres-card accent-card">
+        <div class="pres-label">Total volume to take</div>
+        <div class="pres-val">${fmtVol(r.totalVolNeeded)}</div>
+        <div class="pres-sub">for ${r.n} ${unitWord}${r.n!==1?'s':''}</div>
+      </div>`;
+    if(r.hasVol){
+      html+=`
+      <div class="pres-card">
+        <div class="pres-label">Total cells available</div>
+        <div class="pres-val">${fmtCells(r.totalCells)}</div>
+        <div class="pres-sub">${sigfig(r.density,3)} cells/mL × ${r.volAvail} mL</div>
+      </div>
+      <div class="pres-card">
+        <div class="pres-label">Volume remaining</div>
+        <div class="pres-val">${r.volRemaining>=0?fmtVol(r.volRemaining):'—'}</div>
+        <div class="pres-sub">${r.volRemaining>=0?fmtCells(Math.max(0,r.cellsRemaining))+' cells unused':'insufficient stock'}</div>
+      </div>`;
+    }
+    // Not-enough-cells red box (single-line, in-grid)
+    if(r.hasVol&&!r.enough){
+      const maxN=Math.floor(r.totalCells/seed);
+      const msg=maxN>0?`Only enough for <strong>${maxN} ${unitWord}${maxN!==1?'s':''}</strong> at this density (have ${fmtCells(r.totalCells)}, need ${fmtCells(r.totalNeeded)}).`:`Not enough cells — stock too low to seed even one ${unitWord}.`;
+      html+=`<div style="grid-column:1/-1;"><div class="passage-err">✗ ${msg}</div></div>`;
+    }
+    // Composition hint (only when no overflow and there's media to add)
+    if(!r.volOverflow&&r.mediaToAdd>0.001){
+      html+=`<div style="grid-column:1/-1;"><div class="passage-ok">💧 Per ${unitWord}: <strong>${fmtVol(r.volPerUnit)}</strong> cell suspension + <strong>${fmtVol(r.mediaToAdd)}</strong> plain media = <strong>${fmtVol(mediaVol)}</strong> total.</div></div>`;
+    }
+    // Master mix box with 10% overage (only when n > 1 and no overflow)
+    if(!r.volOverflow&&r.n>1){
+      const ov=1.1;
+      const mmCells=r.totalVolNeeded*ov;
+      const mmMedia=r.mediaToAdd*r.n*ov;
+      const mmTotal=mediaVol*r.n*ov;
+      const mediaLine=mmMedia>0.001?` + <strong>${fmtVol(mmMedia)}</strong> media`:'';
+      html+=`<div style="grid-column:1/-1;"><div class="passage-ok">🧪 Master mix (×${r.n} +10%): <strong>${fmtVol(mmCells)}</strong> cell suspension${mediaLine} = <strong>${fmtVol(mmTotal)}</strong> total.</div></div>`;
+    }
+    // Dilution suggestion when vol < 1 µL
+    const dilHtml=dilutionSuggestionHTML(r.volPerUnit,r.density,unitWord,r.n);
+    if(dilHtml) html+=`<div style="grid-column:1/-1;">${dilHtml}</div>`;
+  } else {
+    // Multiple lines: one block per line
+    html+='<div style="grid-column:1/-1;">';
+    lineRes.forEach(r=>{
+      const displayName=r.ln.name||'Cell line';
+      html+=`<div class="pass-line-result">
+        <div class="plr-name">▸ ${escHtml(displayName)}</div>
+        <div class="plr-grid">
+          <div class="pres-card accent-card" style="margin:0;">
+            <div class="pres-label">Vol per ${unitWord}</div>
+            <div class="pres-val">${fmtVol(r.volPerUnit)}</div>
+            <div class="pres-sub">${fmtCells(seed)} / ${unitWord}</div>
+          </div>
+          <div class="pres-card accent-card" style="margin:0;">
+            <div class="pres-label">Total to take</div>
+            <div class="pres-val">${fmtVol(r.totalVolNeeded)}</div>
+            <div class="pres-sub">${r.n} ${unitWord}${r.n!==1?'s':''}</div>
+          </div>
+          ${r.hasVol?`
+          <div class="pres-card" style="margin:0;">
+            <div class="pres-label">Available</div>
+            <div class="pres-val">${fmtCells(r.totalCells)}</div>
+            <div class="pres-sub">${sigfig(r.density,3)} c/mL × ${r.volAvail} mL</div>
+          </div>
+          <div class="pres-card" style="margin:0;">
+            <div class="pres-label">Vol remaining</div>
+            <div class="pres-val">${r.volRemaining!==null&&r.volRemaining>=0?fmtVol(r.volRemaining):'—'}</div>
+          </div>`:''}
+        </div>`;
+      if(r.hasVol){
+        if(r.enough){
+          html+=`<div class="passage-ok" style="margin-top:8px;">✓ Enough — ${fmtCells(Math.max(0,r.cellsRemaining))} cells remaining.</div>`;
+        } else {
+          const maxN=Math.floor(r.totalCells/seed);
+          const msg=maxN>0?`Only enough for <strong>${maxN} ${unitWord}${maxN!==1?'s':''}</strong> (have ${fmtCells(r.totalCells)}, need ${fmtCells(r.totalNeeded)}).`:`Not enough cells to seed even one ${unitWord}.`;
+          html+=`<div class="passage-err" style="margin-top:8px;">✗ ${msg}</div>`;
+        }
+      }
+      if(r.volOverflow&&(!r.hasVol||r.enough)){
+        const C2=seed/mediaVol;
+        const needConc=C2>r.density;
+        const verb=needConc?'Concentrate':'Dilute';
+        const V_total=r.totalVolNeeded;
+        const V_final=r.n*mediaVol;
+        const V_diluent=V_final-V_total;
+        let proto;
+        if(needConc){
+          proto=`Take ${fmtVol(V_total)} of stock (at ${sigfig(r.density,3)} cells/mL)\nCentrifuge (e.g. 300 g × 5 min) · Aspirate supernatant\nResuspend pellet in ${fmtVol(V_final)} of fresh media\n→ ${sigfig(C2,3)} cells/mL · Add ${fmtVol(mediaVol)} per ${unitWord}`;
+        } else {
+          proto=`Take ${fmtVol(V_total)} of stock (at ${sigfig(r.density,3)} cells/mL)\nAdd ${fmtVol(Math.abs(V_diluent))} of fresh media · Mix well\n→ ${sigfig(C2,3)} cells/mL · Add ${fmtVol(mediaVol)} per ${unitWord}`;
+        }
+        html+=`<div class="pass-vol-overflow">⚠ Vol per ${unitWord} (${fmtVol(r.volPerUnit)}) > media target (${fmtVol(mediaVol)}). ${verb} to <strong>${sigfig(C2,3)} cells/mL</strong> before seeding.<div class="overflow-protocol">🧪 Protocol for ${r.n} ${unitWord}${r.n!==1?'s':''}:\n${proto}</div></div>`;
+      } else if(r.mediaToAdd>0.001){
+        html+=`<div class="passage-ok" style="margin-top:6px;">💧 ${fmtVol(r.volPerUnit)} cells + ${fmtVol(r.mediaToAdd)} media = ${fmtVol(mediaVol)} per ${unitWord}.</div>`;
+      }
+      // Master mix per line with 10% overage (only when n > 1 and no overflow)
+      if(!r.volOverflow&&r.n>1){
+        const ov=1.1;
+        const mmCells=r.totalVolNeeded*ov;
+        const mmMedia=r.mediaToAdd*r.n*ov;
+        const mmTotal=mediaVol*r.n*ov;
+        const mediaLine=mmMedia>0.001?` + ${fmtVol(mmMedia)} media`:'';
+        html+=`<div class="passage-ok" style="margin-top:4px;">🧪 Master mix (×${r.n} +10%): <strong>${fmtVol(mmCells)}</strong> cells${mediaLine} = <strong>${fmtVol(mmTotal)}</strong> total.</div>`;
+      }
+      // Dilution suggestion when vol < 1 µL
+      const dilHtml=dilutionSuggestionHTML(r.volPerUnit,r.density,unitWord,r.n);
+      if(dilHtml) html+=dilHtml;
+      html+=`</div>`;
+    });
+    html+=`</div>`;
+  }
+
+  resGrid.innerHTML=html;
+
+  // Status (single line only — multi-line shows status per block above)
+  const statusEl=document.getElementById('pass-status-msg');
+  if(!multi&&lineRes.length===1&&lineRes[0].hasVol){
+    const r=lineRes[0];
+    if(r.enough){
+      statusEl.innerHTML=`<div class="passage-ok">✓ You have ${fmtCells(r.totalCells)} — enough for ${r.n} ${unitWord}${r.n!==1?'s':''} with ${fmtCells(Math.max(0,r.cellsRemaining))} remaining.</div>`;
+    } else {
+      statusEl.innerHTML='';
+    }
+  } else {
+    statusEl.innerHTML='';
+  }
+
+  // Detail table (vessel reference data)
+  const n=totalN;
+  const mediaPerUnit=passVessel.media[0];
+  const mediaPerUnitHi=passVessel.media.length>1?passVessel.media[1]:passVessel.media[0];
+  const densityRec=passVessel.area>0?seed/passVessel.area:0;
+  const mediaStr=passVessel.media.length>1?`${fmtVol(mediaPerUnit)} – ${fmtVol(mediaPerUnitHi)}`:`${fmtVol(mediaPerUnit)}`;
+  const detailRows=[
+    ['Seeding density (cells/cm²)', sigfig(densityRec,3)+' cells/cm²'],
+    [`Gibco default seed / ${unitWord}`, fmtCells(passVessel.seed)],
+    [`Cells at confluency / ${unitWord}`, fmtCells(passVessel.confluency)],
+    ['Growth area', passVessel.area+' cm² / '+unitWord],
+    [`Media per ${unitWord} (rec.)`, mediaStr],
+    [`Trypsin 0.05% per ${unitWord}`, fmtVol(passVessel.trypsin)],
+    [`Versene per ${unitWord}`, fmtVol(passVessel.versene)],
+    [`Total trypsin (${n} ${unitWord}${n!==1?'s':''})`, fmtVol(passVessel.trypsin*n)],
+    [`Total media (${n} ${unitWord}${n!==1?'s':''})`, `${fmtVol(mediaPerUnit*n)} – ${fmtVol(mediaPerUnitHi*n)}`],
+  ];
+  document.getElementById('pass-detail-tbl').innerHTML=detailRows.map(([l,v])=>`<tr><td>${l}</td><td>${v}</td></tr>`).join('');
+  document.getElementById('pass-results').style.display='';
+}
+
+['pass-n-vessels','pass-seed','pass-media-vol'].forEach(id=>{
+  const el=document.getElementById(id);
+  if(!el) return;
+  el.addEventListener('input',function(){
+    if(id==='pass-seed') this.dataset.userEdited='1';
+    calcPassage();
+  });
+});
+renderVesselGrid();
+renderPassLines();
+
+// ── Theme ─────────────────────────────────────────────────────────────────────
+function toggleTheme(){
+  const r=document.documentElement, btn=document.getElementById('themeBtn');
+  const c=r.getAttribute('data-theme');
+  if(!c){r.setAttribute('data-theme','dark');btn.textContent='☀';}
+  else if(c==='dark'){r.setAttribute('data-theme','light');btn.textContent='☾';}
+  else{r.removeAttribute('data-theme');btn.textContent=window.matchMedia('(prefers-color-scheme:dark)').matches?'☀':'☾';}
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  if(window.matchMedia('(prefers-color-scheme:dark)').matches)
+    document.getElementById('themeBtn').textContent='☾';
+  document.getElementById('expDate').value=new Date().toISOString().slice(0,10);
+  // Per-tab notes — restore and persist each independently
+  const TAB_NOTES=[
+    {id:'notes-convert',  key:'lc_notes_convert'},
+    {id:'notes-dilution', key:'lc_notes_dilution'},
+    {id:'notes-molarity', key:'lc_notes_molarity'},
+    {id:'notes-beers',    key:'lc_notes_beers'},
+    {id:'notes-passage',  key:'lc_notes_passage'},
+  ];
+  TAB_NOTES.forEach(({id,key})=>{
+    const el=document.getElementById(id);
+    if(!el) return;
+    try{const s=localStorage.getItem(key);if(s) el.value=s;}catch(e){}
+    el.addEventListener('input',()=>{try{localStorage.setItem(key,el.value);}catch(e){}});
+  });
+});
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function sigfig(n,sf=6){
+  if(!isFinite(n)||n===0) return n.toString();
+  const d=Math.floor(Math.log10(Math.abs(n)));
+  const factor=Math.pow(10,sf-1-d);
+  const rounded=Math.round(n*factor)/factor;
+  if(Math.abs(rounded)>=1e-3&&Math.abs(rounded)<1e6){
+    return parseFloat(rounded.toPrecision(sf)).toString();
+  }
+  return rounded.toExponential(sf-1);
+}
+function autoUnit(val,baseUnit){
+  const prefixes={volume:['L','mL','µL','nL'],mass:['g','mg','µg','ng'],conc:['M','mM','µM','nM'],amount:['mol','mmol','µmol','nmol']};
+  const mults=[1,1e-3,1e-6,1e-9];
+  for(const[cat,units]of Object.entries(prefixes)){
+    const idx=units.indexOf(baseUnit);
+    if(idx>=0){
+      const si=val*mults[idx];
+      for(let i=0;i<units.length;i++){
+        const v=si/mults[i];
+        if(Math.abs(v)>=0.1&&Math.abs(v)<1e5) return{value:v,unit:units[i]};
+      }
+      return{value:si/mults[idx],unit:baseUnit};
+    }
+  }
+  return{value:val,unit:baseUnit};
+}
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('panel-'+btn.dataset.tab).classList.add('active');
+  });
+});
+
+// ── Unit Conversion ───────────────────────────────────────────────────────────
+const UNITS={
+  volume:{label:'Volume',units:{'L':1,'dL':0.1,'mL':1e-3,'µL':1e-6,'nL':1e-9,'pL':1e-12}},
+  mass:{label:'Mass',units:{'kg':1e3,'g':1,'mg':1e-3,'µg':1e-6,'ng':1e-9,'pg':1e-12}},
+  concentration:{label:'Concentration',units:{'M':1,'mM':1e-3,'µM':1e-6,'nM':1e-9,'pM':1e-12,'fM':1e-15}},
+  temperature:{label:'Temperature',units:{'°C':null,'°F':null,'K':null}},
+  amount:{label:'Amount',units:{'mol':1,'mmol':1e-3,'µmol':1e-6,'nmol':1e-9,'pmol':1e-12}},
+  length:{label:'Length',units:{'m':1,'cm':1e-2,'mm':1e-3,'µm':1e-6,'nm':1e-9,'Å':1e-10,'in':0.0254}},
+};
+function tempToC(v,u){return u==='°C'?v:u==='°F'?(v-32)*5/9:v-273.15;}
+function cToUnit(c,u){return u==='°C'?c:u==='°F'?c*9/5+32:c+273.15;}
+let currentCat='volume';
+function buildConvSelects(){
+  const cat=UNITS[currentCat];
+  const sel=document.getElementById('conv-from-unit');
+  sel.innerHTML=Object.keys(cat.units).map(u=>`<option value="${u}">${u}</option>`).join('');
+  const def={volume:'mL',mass:'mg',concentration:'µM',temperature:'°C',amount:'µmol',length:'µm'};
+  sel.value=def[currentCat]||Object.keys(cat.units)[0];
+  runConversion();
+}
+function runConversion(){
+  const val=parseFloat(document.getElementById('conv-input').value);
+  const fromUnit=document.getElementById('conv-from-unit').value;
+  const err=document.getElementById('conv-error');
+  const grid=document.getElementById('conv-output-grid');
+  if(!isFinite(val)){err.classList.add('show');grid.innerHTML='';return;}
+  err.classList.remove('show');
+  const cat=UNITS[currentCat];let html='';
+  if(currentCat==='temperature'){
+    const c=tempToC(val,fromUnit);
+    for(const u of Object.keys(cat.units)){
+      const cv=cToUnit(c,u),isSrc=u===fromUnit;
+      html+=`<div class="conv-item${isSrc?' source-item':''}"><div class="cv-label">${u}</div><div class="cv-value">${sigfig(cv)}</div></div>`;
+    }
+  } else {
+    const si=val*cat.units[fromUnit];
+    for(const[u,factor]of Object.entries(cat.units)){
+      const cv=si/factor,isSrc=u===fromUnit;
+      html+=`<div class="conv-item${isSrc?' source-item':''}"><div class="cv-label">${u}</div><div class="cv-value">${sigfig(cv)}</div></div>`;
+    }
+  }
+  grid.innerHTML=html;
+}
+document.querySelectorAll('.cat-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.cat-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active'); currentCat=btn.dataset.cat; buildConvSelects();
+  });
+});
+document.getElementById('conv-input').addEventListener('input',runConversion);
+document.getElementById('conv-from-unit').addEventListener('change',runConversion);
+buildConvSelects();
+
+// ── Dilution ──────────────────────────────────────────────────────────────────
+let dilSolveFor='V1';
+document.querySelectorAll('#panel-dilution .solve-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#panel-dilution .solve-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active'); dilSolveFor=btn.dataset.solve;
+    ['dil-c1','dil-v1','dil-c2','dil-v2'].forEach(id=>{
+      const el=document.getElementById(id); el.readOnly=false; el.style.background='';
+      el.placeholder=id==='dil-v2'?'e.g. 100':id==='dil-c1'?'e.g. 1000':'e.g. …';
+    });
+    const t=document.getElementById('dil-'+dilSolveFor.toLowerCase());
+    t.readOnly=true; t.value=''; t.placeholder='will be calculated';
+  });
+});
+function concToBase(v,u){const m={M:1,mM:1e-3,µM:1e-6,nM:1e-9,'mg/mL':1,'µg/mL':1e-3,'ng/mL':1e-6,'%':1,'×':1};return v*(m[u]??1);}
+function volToL(v,u){return u==='L'?v:u==='mL'?v*1e-3:v*1e-6;}
+function lToUnit(v,u){return u==='L'?v:u==='mL'?v*1e3:v*1e6;}
+function getC(id,uid){const v=parseFloat(document.getElementById(id).value),u=document.getElementById(uid).value;return isNaN(v)?NaN:concToBase(v,u);}
+function getV(id,uid){const v=parseFloat(document.getElementById(id).value),u=document.getElementById(uid).value;return isNaN(v)?NaN:volToL(v,u);}
+document.getElementById('dil-calc-btn').addEventListener('click',()=>{
+  const err=document.getElementById('dil-error'),res=document.getElementById('dil-result');
+  err.classList.remove('show');res.style.display='none';
+  let rv,rn;
+  if(dilSolveFor==='V1'){
+    const c1=getC('dil-c1','dil-c1-unit'),c2=getC('dil-c2','dil-c2-unit'),v2=getV('dil-v2','dil-v2-unit'),v2r=parseFloat(document.getElementById('dil-v2').value),v2u=document.getElementById('dil-v2-unit').value;
+    if(!isFinite(c1)||!isFinite(c2)||!isFinite(v2)||c1===0){err.textContent='Enter C₁, C₂, and V₂ (C₁ ≠ 0)';err.classList.add('show');return;}
+    const {value,unit}=autoUnit((c2*v2)/c1,'L');rv=sigfig(value)+' '+unit;rn=`Add ${sigfig(value)} ${unit} of stock to reach ${v2r} ${v2u} total`;
+  } else if(dilSolveFor==='V2'){
+    const c1=getC('dil-c1','dil-c1-unit'),c2=getC('dil-c2','dil-c2-unit'),v1=getV('dil-v1','dil-v1-unit');
+    if(!isFinite(c1)||!isFinite(c2)||!isFinite(v1)||c2===0){err.textContent='Enter C₁, C₂, and V₁.';err.classList.add('show');return;}
+    const {value,unit}=autoUnit((c1*v1)/c2,'L');rv=sigfig(value)+' '+unit;rn='Total volume needed';
+  } else if(dilSolveFor==='C1'){
+    const c2=getC('dil-c2','dil-c2-unit'),v1=getV('dil-v1','dil-v1-unit'),v2=getV('dil-v2','dil-v2-unit');
+    if(!isFinite(c2)||!isFinite(v1)||!isFinite(v2)||v1===0){err.textContent='Enter C₂, V₁, and V₂.';err.classList.add('show');return;}
+    const {value,unit}=autoUnit((c2*v2)/v1,'M');rv=sigfig(value)+' '+unit;rn='Required initial concentration';
+  } else {
+    const c1=getC('dil-c1','dil-c1-unit'),v1=getV('dil-v1','dil-v1-unit'),v2=getV('dil-v2','dil-v2-unit');
+    if(!isFinite(c1)||!isFinite(v1)||!isFinite(v2)||v2===0){err.textContent='Enter C₁, V₁, and V₂.';err.classList.add('show');return;}
+    const {value,unit}=autoUnit((c1*v1)/v2,'M');rv=sigfig(value)+' '+unit;rn='Resulting concentration';
+  }
+  document.getElementById('dil-result-val').textContent=rv;
+  document.getElementById('dil-result-note').textContent=rn||'';
+  res.style.display='block';
+});
+
+// ── Molarity from mass ────────────────────────────────────────────────────────
+document.getElementById('mol-calc-btn').addEventListener('click',()=>{
+  const err=document.getElementById('mol-error'),res=document.getElementById('mol-result');
+  err.classList.remove('show');res.style.display='none';
+  const mR=parseFloat(document.getElementById('mol-mass').value),mU=document.getElementById('mol-mass-unit').value;
+  const mw=parseFloat(document.getElementById('mol-mw').value);
+  const vR=parseFloat(document.getElementById('mol-vol').value),vU=document.getElementById('mol-vol-unit').value;
+  if(!isFinite(mR)||!isFinite(mw)||!isFinite(vR)||mw===0||vR===0){err.textContent='Fill in all three fields.';err.classList.add('show');return;}
+  const massG=mR*({'g':1,'mg':1e-3,'µg':1e-6}[mU]);
+  const volL=volToL(vR,vU);
+  const {value,unit}=autoUnit(massG/(mw*volL),'M');
+  document.getElementById('mol-result-val').textContent=sigfig(value)+' '+unit;
+  res.style.display='block';
+});
+
+// ── Mass from molarity ────────────────────────────────────────────────────────
+document.getElementById('m2-calc-btn').addEventListener('click',()=>{
+  const err=document.getElementById('m2-error'),res=document.getElementById('m2-result');
+  err.classList.remove('show');res.style.display='none';
+  const cR=parseFloat(document.getElementById('m2-conc').value),cU=document.getElementById('m2-conc-unit').value;
+  const mw=parseFloat(document.getElementById('m2-mw').value);
+  const vR=parseFloat(document.getElementById('m2-vol').value),vU=document.getElementById('m2-vol-unit').value;
+  if(!isFinite(cR)||!isFinite(mw)||!isFinite(vR)){err.textContent='Fill in all three fields.';err.classList.add('show');return;}
+  const {value,unit}=autoUnit(concToBase(cR,cU)*mw*volToL(vR,vU),'g');
+  document.getElementById('m2-result-val').textContent=sigfig(value)+' '+unit;
+  res.style.display='block';
+});
+
+// ── Beer–Lambert ──────────────────────────────────────────────────────────────
+let beerSolveFor='A';
+document.querySelectorAll('#beer-solve-for .solve-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#beer-solve-for .solve-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active'); beerSolveFor=btn.dataset.solve;
+  });
+});
+document.getElementById('beer-calc-btn').addEventListener('click',()=>{
+  const err=document.getElementById('beer-error'),res=document.getElementById('beer-result');
+  err.classList.remove('show');res.style.display='none';
+  const A=parseFloat(document.getElementById('beer-A').value);
+  const eps=parseFloat(document.getElementById('beer-eps').value);
+  const cR=parseFloat(document.getElementById('beer-c').value),cU=document.getElementById('beer-c-unit').value;
+  const l=parseFloat(document.getElementById('beer-l').value);
+  const cM=isFinite(cR)?concToBase(cR,cU):NaN;
+  let rv,rl,rn;
+  if(beerSolveFor==='A'){
+    if(!isFinite(eps)||!isFinite(cM)||!isFinite(l)){err.textContent='Enter ε, c, and l.';err.classList.add('show');return;}
+    const Av=eps*cM*l; rv=sigfig(Av); rl='Absorbance (A)';
+    rn=Av>2?'⚠ A > 2 — outside the linear range of most spectrophotometers':'';
+  } else if(beerSolveFor==='c'){
+    if(!isFinite(A)||!isFinite(eps)||!isFinite(l)||eps===0||l===0){err.textContent='Enter A, ε, and l.';err.classList.add('show');return;}
+    const {value,unit}=autoUnit(A/(eps*l),'M'); rv=sigfig(value)+' '+unit; rl='Concentration (c)';
+  } else if(beerSolveFor==='eps'){
+    if(!isFinite(A)||!isFinite(cM)||!isFinite(l)||cM===0||l===0){err.textContent='Enter A, c, and l.';err.classList.add('show');return;}
+    rv=sigfig(A/(cM*l))+' L mol⁻¹ cm⁻¹'; rl='Molar attenuation (ε)';
+  } else {
+    if(!isFinite(A)||!isFinite(eps)||!isFinite(cM)||eps===0||cM===0){err.textContent='Enter A, ε, and c.';err.classList.add('show');return;}
+    rv=sigfig(A/(eps*cM))+' cm'; rl='Path length (l)';
+  }
+  document.getElementById('beer-result-label').textContent=rl;
+  document.getElementById('beer-result-val').textContent=rv;
+  document.getElementById('beer-result-note').textContent=rn||'';
+  res.style.display='block';
+});
+</script>
+<!-- eLabFTW BRIDGE (pick): inserted by add-bridge.py; only active when the page runs inside eLabFTW -->
+<style>
+#elabPick{position:fixed;right:14px;bottom:14px;z-index:2147483647;display:none;gap:6px;align-items:center;font:600 12px/1 system-ui,sans-serif}
+#elabPick button{font:inherit;padding:8px 12px;border:0;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#elabPick button.on{background:#dc2626}
+#elabPick .elab-note{padding:8px 12px;border-radius:8px;background:#111827;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);font-weight:500}
+.elab-pick-target{outline:3px solid #2563eb!important;outline-offset:2px;cursor:copy!important}
+@media print{#elabPick{display:none!important}}
+</style>
+<script>
+(function(){
+  if(window.parent===window) return;
+  var TARGETS='table,[class*="result"],[class*="summary"],[class*="recipe"],[class*="output"],.card,pre,li,p';
+  var bar=document.createElement('div'); bar.id='elabPick'; bar.style.display='flex';
+  var pick=document.createElement('button'); pick.type='button'; pick.textContent='Pick → eLabFTW';
+  pick.title='Click a table or result on this page to insert it into the main text';
+  var sel=document.createElement('button'); sel.type='button'; sel.textContent='Selection → eLabFTW';
+  sel.title='Insert the text you have selected'; sel.style.display='none';
+  var note=document.createElement('span'); note.className='elab-note'; note.style.display='none';
+  bar.append(note,sel,pick); document.body.appendChild(bar);
+  var picking=false, hot=null, timer=0;
+  function say(t){ note.textContent=t; note.style.display=''; clearTimeout(timer); timer=setTimeout(function(){ if(!picking) note.style.display='none'; },3500); }
+  function post(m){ window.parent.postMessage(Object.assign({elabftw:1},m),'*'); }
+  function send(m){
+    post(m);
+    // a tool that works with inventory entries (window.elabftwItemLinks() -> [{id,title}]) gets them linked in the text too
+    if(m.type!=='insert-text' && typeof window.elabftwItemLinks==='function'){
+      var l=window.elabftwItemLinks()||[];
+      if(l.length) post({type:'insert-text',text:'Inventory: '+l.map(function(i){return '[[item:'+i.id+'|'+String(i.title).replace(/[\]|]/g,' ')+']]';}).join(', ')});
+    }
+  }
+  function clean(s){ return String(s||'').replace(/[ \t\r\f\v]+/g,' ').replace(/ ?\n ?/g,'\n').trim(); }
+  function cellText(c){
+    var t=clean(c.innerText).replace(/\n+/g,' '); if(t) return t;
+    var f=c.querySelector('input,select,textarea'); return f? clean(f.tagName==='SELECT'? f.options[f.selectedIndex]&&f.options[f.selectedIndex].text : f.value):'';
+  }
+  function fromTable(t){
+    var columns=null, rows=[];
+    t.querySelectorAll('tr').forEach(function(tr){
+      var cells=[].map.call(tr.children,cellText);
+      if(!cells.some(Boolean)) return;
+      if(!columns && [].every.call(tr.children,function(c){return c.tagName==='TH';})) columns=cells; else rows.push(cells);
+    });
+    if(!columns && rows.length) columns=rows.shift();
+    var cap=t.querySelector('caption'), h=t.closest('section,.card');
+    var title=(cap&&cap.innerText)||(h&&h.querySelector('h1,h2,h3,h4')&&h.querySelector('h1,h2,h3,h4').innerText)||document.title;
+    return {type:'insert-table',caption:clean(title).slice(0,120),columns:columns||[],rows:rows};
+  }
+  function fromElement(el){
+    var t=el.closest('table'); if(t) return fromTable(t);
+    var text=clean(el.innerText); if(!text) return null;
+    return {type:'insert-text',text:text};
+  }
+  var BLOCKS='[class*="result"],[class*="summary"],[class*="output"]';
+  function targetOf(node){
+    if(!node||!node.closest||node.closest('#elabPick')) return null;
+    var el=node.closest(TARGETS); if(!el||el.tagName==='TABLE') return el;
+    // a value inside a result block: take the whole block (not when that is most of the page)
+    for(var up=el.parentElement&&el.parentElement.closest(BLOCKS); up&&up!==document.body&&clean(up.innerText).length<1500; up=up.parentElement&&up.parentElement.closest(BLOCKS)) el=up;
+    return el;
+  }
+  function setHot(el){ if(hot) hot.classList.remove('elab-pick-target'); hot=el; if(hot) hot.classList.add('elab-pick-target'); }
+  function stop(){ picking=false; setHot(null); pick.classList.remove('on'); pick.textContent='Pick → eLabFTW'; note.style.display='none'; }
+  pick.addEventListener('click',function(e){
+    e.stopPropagation();
+    if(picking){ stop(); return; }
+    picking=true; pick.classList.add('on'); pick.textContent='Cancel';
+    note.textContent='Click a table or result to insert it (Esc cancels)'; note.style.display='';
+  });
+  document.addEventListener('mouseover',function(e){ if(picking) setHot(targetOf(e.target)); },true);
+  document.addEventListener('click',function(e){
+    if(!picking||e.target.closest('#elabPick')) return;
+    e.preventDefault(); e.stopPropagation();
+    var el=targetOf(e.target); var m=el&&fromElement(el); stop();
+    if(m){ send(m); say(m.type==='insert-table'?'Table sent':'Text sent'); } else say('Nothing to insert there');
+  },true);
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&picking) stop(); });
+  document.addEventListener('selectionchange',function(){ sel.style.display=clean(String(window.getSelection()))?'':'none'; });
+  sel.addEventListener('mousedown',function(e){ e.preventDefault(); });
+  sel.addEventListener('click',function(){ var s=window.getSelection(), text=clean(String(s)); if(text){ send({type:'insert-text',text:text}); say('Text sent'); } });
+  // ── inventory search: the page searches with the user's own session and sends the entries back ──
+  var pending={}, counter=0;
+  window.addEventListener('message',function(e){
+    var d=e.data; if(e.source!==window.parent||!d||d.elabftw!==1||(d.type!=='items'&&d.type!=='items-error')||!pending[d.requestId]) return;
+    var p=pending[d.requestId]; delete pending[d.requestId];
+    if(d.type==='items') p.ok(d.items||[]); else p.fail(new Error(d.message||'Search failed'));
+  });
+  window.elabftwSearchItems=function(query,opts){
+    opts=opts||{};
+    return new Promise(function(ok,fail){
+      var id='r'+(++counter); pending[id]={ok:ok,fail:fail};
+      post({type:'search-items',requestId:id,query:query,category:opts.category||'',limit:opts.limit||20});
+      setTimeout(function(){ if(pending[id]){ delete pending[id]; fail(new Error('No answer from eLabFTW')); } },15000);
+    });
+  };
+  // a search box with the matching entries; resolves with the chosen entry ({id,title,category,url,fields}) or null
+  window.elabftwPickItem=function(opts){
+    opts=opts||{};
+    return new Promise(function(done){
+      var back=document.createElement('div');
+      back.style.cssText='position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding-top:8vh;font:14px/1.4 system-ui,sans-serif';
+      var card=document.createElement('div');
+      card.style.cssText='background:#fff;color:#111827;border-radius:10px;width:min(560px,92vw);max-height:76vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.4)';
+      var head=document.createElement('div'); head.style.cssText='padding:12px 14px;font-weight:600;border-bottom:1px solid #e5e7eb';
+      head.textContent=opts.title||'Search the inventory'+(opts.category?' ('+opts.category+')':'');
+      var box=document.createElement('input'); box.type='search'; box.placeholder='Type to search…';
+      box.style.cssText='margin:10px 14px;padding:8px 10px;border:1px solid #9ca3af;border-radius:6px;font:inherit;color:#111827;background:#fff';
+      var list=document.createElement('div'); list.style.cssText='overflow:auto;padding:0 8px 10px';
+      card.append(head,box,list); back.appendChild(card); document.body.appendChild(back); box.focus();
+      var timer=0, token=0;
+      function close(v){ document.removeEventListener('keydown',key,true); back.remove(); done(v); }
+      function key(e){ if(e.key==='Escape'){ e.stopPropagation(); close(null); } }
+      document.addEventListener('keydown',key,true);
+      back.addEventListener('mousedown',function(e){ if(e.target===back) close(null); });
+      function show(items){
+        list.textContent='';
+        if(!items.length){ var none=document.createElement('div'); none.style.cssText='padding:10px 8px;color:#6b7280'; none.textContent='Nothing found'; list.appendChild(none); return; }
+        items.forEach(function(it){
+          var row=document.createElement('button'); row.type='button';
+          row.style.cssText='display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer';
+          row.onmouseenter=function(){ row.style.background='#eff6ff'; }; row.onmouseleave=function(){ row.style.background='none'; };
+          var t=document.createElement('div'); t.style.fontWeight='600'; t.textContent=it.title;
+          var sub=document.createElement('div'); sub.style.cssText='font-size:12px;color:#6b7280';
+          sub.textContent=[it.category].concat(Object.keys(it.fields||{}).slice(0,4).map(function(k){ return it.fields[k]?k+': '+it.fields[k]:''; })).filter(Boolean).join(' · ');
+          row.append(t,sub); row.onclick=function(){ close(it); }; list.appendChild(row);
+        });
+      }
+      function run(){
+        var mine=++token;
+        window.elabftwSearchItems(box.value,{category:opts.category}).then(function(items){ if(mine===token) show(items); })
+          .catch(function(err){ if(mine===token){ list.textContent=err.message; } });
+      }
+      box.addEventListener('input',function(){ clearTimeout(timer); timer=setTimeout(run,250); });
+      run();
+    });
+  };
+  // ── Protocol → eLabFTW: only shown when the page has numbered steps (.step); the headings, steps and tables of the open tab go as one insert-protocol ──
+  var proto=document.createElement('button'); proto.type='button'; proto.textContent='Protocol → eLabFTW';
+  proto.title='Insert the protocol of this tab (headings, numbered steps, tables) into the main text'; proto.style.display='none';
+  bar.insertBefore(proto,pick);
+  function visible(el){ return !!(el.offsetWidth||el.offsetHeight||el.getClientRects().length); }
+  function protocolSections(){
+    var root=document.querySelector('.tab-panel.active')||document.body;
+    if(!root.querySelector('.step')) return null;
+    var h1=document.querySelector('h1'), out=[{type:'title',text:clean((h1&&h1.innerText)||document.title).slice(0,200)||'Protocol',meta:[]}];
+    var HEAD=/(^|[-_ ])(day|phase|section|stage|title|subtitle|heading|head)([-_ ]|$)/i, n=0, last='';
+    root.querySelectorAll('h1,h2,h3,h4,[class],table').forEach(function(el){
+      if(el.closest('#elabPick')||!visible(el)) return;
+      if(el.matches('.step')){ var t=el.querySelector('.step-text'); var txt=clean((t||el).innerText); if(txt){ n++; out.push({type:'step',number:n,text:txt.slice(0,2000)}); } return; }
+      if(el.closest('.step')) return;
+      if(el.tagName==='TABLE'){
+        if(/plate/i.test(el.className)||el.closest('[class*="plate"]')) return;
+        var m=fromTable(el); if(m.columns.length&&m.rows.length) out.push({type:'table',caption:m.caption,columns:m.columns,rows:m.rows}); return;
+      }
+      if(el.closest('table')) return;
+      if(/^H[1-4]$/.test(el.tagName)||(typeof el.className==='string'&&HEAD.test(el.className))){
+        if(el.querySelector('.step,table,input,select,button')) return;
+        var h=clean(el.innerText); if(h&&h.length<=90&&h!==last&&!(h1&&el===h1)){ out.push({type:'heading',text:h}); last=h; }
+      }
+    });
+    return n>0?out:null;
+  }
+  function protoShow(){ proto.style.display=(document.querySelector('.step')&&protocolSections())?'':'none'; }
+  setInterval(protoShow,1500); protoShow();
+  proto.addEventListener('click',function(){
+    var sections=protocolSections();
+    if(sections){ post({type:'insert-protocol',sections:sections}); say('Protocol sent — press Insert at cursor above the tool'); } else say('No protocol on this tab');
+  });
+  window.elabftwSend=send;   // tool-specific buttons use this
+  window.elabftwNote=say;
+})();
+</script>
+</body>
+</html>
