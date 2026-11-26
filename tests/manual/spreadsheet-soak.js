@@ -4002,10 +4002,25 @@ async function spreadsheetSoak(options = {}) {
       if (!uid) return;
       await live(uid);
       if (!(await typeDirect(uid, 2, 1, 'idle text', null))) return;
+      // who takes the focus during the pause (kept for the failure message): every focusout of the box, with where the focus went and whether the page had focus
+      const focusLog = [];
+      const logFocusOut = event => { if (event.target.classList && event.target.classList.contains('elabftw-spreadsheet-rescue-input')) focusLog.push(`focusout -> ${event.relatedTarget ? (event.relatedTarget.className || event.relatedTarget.tagName) : 'null'} active=${document.activeElement && (document.activeElement.className || document.activeElement.tagName)} pageHasFocus=${document.hasFocus()} @${Math.round(performance.now())}`); };
+      document.addEventListener('focusout', logFocusOut, true);
       await sleep(6000);
+      // The window losing focus (another window or the address bar takes it) fires blur on the box while it stays the active element:
+      // that must not close the editor (26 Nov: a likely cause of the editor vanishing by itself). Simulated: the page reports no focus.
+      const realHasFocus = document.hasFocus;
+      let windowBlurClosed = false;
+      const early = visibleRescue();
+      if (early) {
+        document.hasFocus = () => false;
+        try { early.dispatchEvent(new FocusEvent('blur')); await sleep(600); windowBlurClosed = !visibleRescue(); } finally { document.hasFocus = realHasFocus; }
+      }
+      document.removeEventListener('focusout', logFocusOut, true);
+      if (windowBlurClosed) dataLoss.push({ context, table: 'cell editor idle', problem: 'cell-editor-idle: the cell editor closed when the window lost focus (blur with the box still the active element)' });
       const box = visibleRescue();
-      if (!box) dataLoss.push({ context, table: 'cell editor idle', problem: 'cell-editor-idle: the cell editor closed by itself during a 6 s pause after typing' });
-      else if (box.value !== 'idle text') dataLoss.push({ context, table: 'cell editor idle', problem: `cell-editor-idle: the editor holds "${box.value}" after the pause, expected "idle text"` });
+      if (!box && !windowBlurClosed) dataLoss.push({ context, table: 'cell editor idle', problem: `cell-editor-idle: the cell editor closed by itself during a 6 s pause after typing; focus log: ${JSON.stringify(focusLog)}` });
+      else if (box && box.value !== 'idle text') dataLoss.push({ context, table: 'cell editor idle', problem: `cell-editor-idle: the editor holds "${box.value}" after the pause, expected "idle text"` });
       if (box) { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await frames(2); await sleep(300); }
       note('cell-editor-idle');
       await verify('cell-editor-idle: final', true);
