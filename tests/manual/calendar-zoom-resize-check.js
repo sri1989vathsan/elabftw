@@ -38,6 +38,7 @@ const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? 'PA
     };
     const get = async id => { const r = (await api('GET', `todolist/${id}`)).json; return { deadline: r.deadline, duration: Number(r.duration_minutes) }; };
     const reload = async () => { await c.nav(`${base}/calendar.php`); await sleep(2000); };
+    const showWeek = async () => { await c.js(`[...document.querySelectorAll('button')].find(b => /^week$/i.test(b.textContent.trim()))?.click(); return 1`); await sleep(800); };
     const mouse = async (type, x, y) => c.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
     const dragBy = async (x, y, dy, dx = 0) => {
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
@@ -50,6 +51,7 @@ const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? 'PA
 
     const a = await mk('CALCHK week', 10, 1, 60);
     await reload();
+    await showWeek();
     for (const view of ['week', 'day']) {
       if (view === 'day') {
         await c.js(`const t = new Date(); [...document.querySelectorAll('button')].find(b => /^day$/i.test(b.textContent.trim()))?.click(); return 1`);
