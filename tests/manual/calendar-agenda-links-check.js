@@ -25,7 +25,10 @@ const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? 'PA
     const d = new Date(); d.setMinutes(d.getMinutes() + 5);
     const r = await api('POST', 'todolist', { content: 'CALLNK task', deadline: d.toISOString() });
     id = Number(String(r.loc).split('/').pop());
-    await c.nav(`${base}/calendar.php`); await sleep(2500);
+    // the Activity calendar panel is closed on a fresh browser: open it from the side bar of a page that has it, then wait for its list
+    await c.nav(`${base}/experiments.php`); await sleep(1500);
+    await c.js(`document.getElementById('calendarActivityPanelOpener')?.click(); return 1`);
+    for (let i = 0; i < 40 && !(await c.js(`return !!document.querySelector('.calendar-todo-entry')`)); i++) await sleep(500);
     const info = await c.js(`const a = [...document.querySelectorAll('.calendar-todo-entry a.calendar-entry-link')].find(x => x.textContent.trim() === 'CALLNK task');
       if (!a) return null;
       const ev = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true, button: 0 });
@@ -35,10 +38,16 @@ const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? 'PA
     check('task title is a link', !!info && info.href === `projectmanagement.php?task=${id}` && info.popup === String(id), JSON.stringify(info));
     check('ctrl-click is left to the browser', !!info && info.ctrlCancelled === false, JSON.stringify(info));
     check('every step title links to its entry step', !!info && info.steps.every(h => /mode=view&id=\d+#step_view_\d+$/.test(h)), JSON.stringify(info && info.steps));
-    await c.js(`[...document.querySelectorAll('.calendar-todo-entry a.calendar-entry-link')].find(x => x.textContent.trim() === 'CALLNK task').click(); return 1;`);
-    await sleep(1500);
-    const open = await c.js(`return location.pathname.endsWith('calendar.php') && document.body.innerText.includes('CALLNK task') && !!document.querySelector('.modal.show, [role=dialog], .todo-detail, .todo-popup');`);
-    check('plain click opens the task popup here', open === true, String(open));
+    // A plain click opens the task's popup on the spot when the To-do panel's script is on the page, and otherwise follows the link to the
+    // Boards page, which opens that task's popup itself from ?task=. Both are right; the click may end the page, so read the result afterwards.
+    await c.js(`[...document.querySelectorAll('.calendar-todo-entry a.calendar-entry-link')].find(x => x.textContent.trim() === 'CALLNK task').click(); return 1;`).catch(() => 0);
+    let where = null;
+    for (let i = 0; i < 20 && !where; i++) {
+      await sleep(500);
+      where = await c.js(`const dlg = !!document.querySelector('.modal.show, [role=dialog], .todo-detail, .todo-popup'); return location.pathname + location.search + '|' + (document.body.innerText.includes('CALLNK task') && dlg ? 'popup' : 'nopopup');`).catch(() => null);
+      if (where && /nopopup$/.test(where) && i < 6) where = null; // give the popup or the new page time
+    }
+    check('plain click opens the task popup (here, or on the Boards page it links to)', !!where && (/popup$/.test(where) && !/nopopup$/.test(where)), String(where));
   } catch (e) { check('check ran', false, e && e.message || e); }
   if (id) await api('DELETE', `todolist/${id}`).catch(() => {});
   await c.close();
