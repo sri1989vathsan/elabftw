@@ -1995,6 +1995,20 @@ tr:first-child td {
   }
 }
 
+// The toolbar wraps (toolbar_mode 'wrap', see tinymce.ts) and the "Day" split button always shows its icon and its whole label:
+// no ellipsis, never squeezed by a neighbour.
+.tox .tox-split-button:has(.tox-tbtn__select-label) {
+  flex: 0 0 auto;
+  min-width: max-content;
+
+  .tox-tbtn__select-label {
+    overflow: visible;
+    text-overflow: clip;
+    max-width: none;
+    white-space: nowrap;
+  }
+}
+
 // Notifications of the editor and the page stay inside the viewport and above the side rail (a toast was cut off behind it)
 .tox .tox-notifications-container {
   margin-left: 3rem;

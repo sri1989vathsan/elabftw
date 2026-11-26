@@ -322,10 +322,10 @@ export function getTinymceBaseConfig(page: string): object {
     lists_indent_on_tab: false,
     pagebreak_split_block: true,
     pagebreak_separator: '<div class="page-break"></div>',
-    // one slim row (the single `toolbar` option: toolbar_mode does not apply to toolbar1/toolbar2): what does not fit goes under the
-    // "..." button at its end, nothing is removed
+    // never collapsed: no "..." button, every button is always shown and the toolbar wraps onto more rows when the window is narrow
+    // (the single `toolbar` option: toolbar_mode does not apply to toolbar1/toolbar2)
     toolbar: toolbar1,
-    toolbar_mode: 'sliding',
+    toolbar_mode: 'wrap',
     // this addresses CVE-2024-29881, it defaults to true in 7.0, so can be removed in tiny 7.0 TODO
     convert_unsafe_embeds: true,
     // Keep TinyMCE's general heading/format text patterns disabled. Focused

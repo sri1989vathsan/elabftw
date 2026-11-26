@@ -38,7 +38,7 @@
 async function spreadsheetSoak(options = {}) {
   const config = {
     seed: 1, sessions: 2, randomRounds: 30, settleMs: 900, quick: false, keepTables: false,
-    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'html-tool-switch', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
+    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'html-tool-switch', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'editor-toolbar-wraps', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
     ...options,
   };
   // The scenarios below the list above are added on lines of their own, so that parallel additions to the list merge cleanly.
@@ -3383,6 +3383,34 @@ async function spreadsheetSoak(options = {}) {
         window.dispatchEvent(new Event('resize'));
       }
       note('toolbar-not-cut');
+    },
+    // The editor's own toolbar never collapses: no "..." (More) button at any width, every button inside the frame (wrapping onto more rows), and the
+    // "Day" split button shows its icon and whole label (see toolbar-wrap-check.js for the page-level version).
+    async 'editor-toolbar-wraps'() {
+      const container = editor.getContainer();
+      const original = container.style.width;
+      const table = 'editor toolbar wraps';
+      try {
+        for (const frame of [0, 800, 500]) {
+          container.style.width = frame ? `${frame}px` : original;
+          window.dispatchEvent(new Event('resize'));
+          await sleep(600);
+          const where = `frame ${frame || 'full'}`;
+          const box = container.getBoundingClientRect();
+          const buttons = [...container.querySelectorAll('.tox-editor-header .tox-tbtn')].filter(el => el.getClientRects().length);
+          const more = buttons.filter(el => /additional toolbar items|^More\.\.\./i.test(el.getAttribute('aria-label') || ''));
+          if (more.length) dataLoss.push({ context, table, problem: `${where}: the toolbar has a "..." (More) button` });
+          const outside = buttons.filter(el => { const r = el.getBoundingClientRect(); return r.right > box.right + 1 || r.left < box.left - 1; });
+          if (outside.length) dataLoss.push({ context, table, problem: `${where}: ${outside.length} toolbar button(s) run outside the editor frame` });
+          const day = [...container.querySelectorAll('.tox-split-button')].find(b => /Day/.test(b.textContent));
+          const label = day && day.querySelector('.tox-tbtn__select-label');
+          if (!day || !label || label.scrollWidth > label.clientWidth + 1 || !day.querySelector('svg')) dataLoss.push({ context, table, problem: `${where}: the Day button is missing, cut or without its icon` });
+        }
+      } finally {
+        container.style.width = original;
+        window.dispatchEvent(new Event('resize'));
+      }
+      note('editor-toolbar-wraps');
     },
     // Row heights follow the wrapped text: a saved height is a ceiling the user chose (a manual drag and the Auto-fit rows button store the same
     // thing, so a saved height is never changed on load), but the button measures with the real wrapping (long words break inside the cell), and
