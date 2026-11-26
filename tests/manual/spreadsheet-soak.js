@@ -52,6 +52,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'cell-editor-idle');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'goals-conclusion-view');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'fx-text-intact');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'fx-clamp-whole-lines');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'static-sheet-look');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
@@ -4102,6 +4103,50 @@ async function spreadsheetSoak(options = {}) {
         for (const l of lines) if (!shown.includes(l)) dataLoss.push({ context, table: 'goals and conclusion', problem: `fx-text-intact: "${l}" is not shown as saved (shown: ${JSON.stringify(shown)})` });
         note('fx-text-intact');
       } finally {
+        try { await fetch(`/api/v2/experiments/${id}`, { method: 'DELETE', credentials: 'same-origin', headers }); } catch (e) { /* disposable */ }
+      }
+    },
+    // The folded Goals block on a list card shows whole lines only: no text row is cut through by the bottom edge of the clamp (1400 and
+    // 500 px wide iframes, display_mode "it", restored). Show more still unfolds.
+    async 'fx-clamp-whole-lines'() {
+      const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+      const goals = [1, 2, 3, 4, 5, 6].map(n => `${n}. Paragraph ${n} with a longer sentence that wraps over several lines in a narrow window, so that it needs room.`).join('\n\n');
+      const created = await fetch('/api/v2/experiments', { method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify({ title: 'FX clamp soak', experiment_goal: goals }) });
+      const id = parseInt((created.headers.get('location') || '').split('/').pop(), 10);
+      if (!id) { fail('fx-clamp-whole-lines: could not create the experiment'); return; }
+      const origMode = (await (await fetch('/api/v2/users/me', { credentials: 'same-origin' })).json()).display_mode;
+      const setMode = mode => fetch('/api/v2/users/me', { method: 'PATCH', credentials: 'same-origin', headers, body: JSON.stringify({ display_mode: mode }) });
+      try {
+        await setMode('it');
+        for (const width of [1400, 500]) {
+          const frame = document.createElement('iframe');
+          frame.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:900px;border:0;opacity:0.01;pointer-events:none;z-index:-1`;
+          document.body.appendChild(frame);
+          try {
+            await new Promise(resolve => { frame.addEventListener('load', resolve, { once: true }); frame.src = `/experiments.php?mode=show&q=${encodeURIComponent('FX clamp soak')}`; });
+            await sleep(3000);
+            const doc = frame.contentDocument;
+            const card = [...doc.querySelectorAll('.entity')].find(e => e.textContent.includes('FX clamp soak') && e.querySelector('.fx-field'));
+            const t = card && card.querySelector('.fx-field-text');
+            if (!t) { dataLoss.push({ context, table: 'goals and conclusion', problem: `fx-clamp-whole-lines: no list card at ${width} px` }); continue; }
+            const cs = frame.contentWindow.getComputedStyle(t);
+            const limit = t.getBoundingClientRect().top + parseFloat(cs.paddingTop) + t.clientHeight;
+            const rows = [];
+            for (const l of t.querySelectorAll('.fx-line')) {
+              const b = l.getBoundingClientRect(); const lh = parseFloat(frame.contentWindow.getComputedStyle(l).lineHeight);
+              const n = l.classList.contains('fx-line-gap') ? 1 : Math.round(b.height / lh);
+              for (let i = 0; i < n; i++) rows.push(l.classList.contains('fx-line-gap') ? [b.top, b.bottom] : [b.top + i * lh, b.top + (i + 1) * lh]);
+            }
+            const cut = rows.filter(([a, b]) => a < limit - 0.5 && b > limit + 0.5);
+            if (t.scrollHeight <= t.clientHeight + 1) dataLoss.push({ context, table: 'goals and conclusion', problem: `fx-clamp-whole-lines: the block is not clamped at ${width} px` });
+            else if (cut.length) dataLoss.push({ context, table: 'goals and conclusion', problem: `fx-clamp-whole-lines: ${cut.length} row(s) cut through by the clamp at ${width} px` });
+            card.querySelector('.fx-field-more').click(); await sleep(400);
+            if (t.scrollHeight > t.clientHeight + 1) dataLoss.push({ context, table: 'goals and conclusion', problem: `fx-clamp-whole-lines: Show more did not unfold at ${width} px` });
+          } finally { frame.remove(); }
+        }
+        note('fx-clamp-whole-lines');
+      } finally {
+        try { if (origMode) await setMode(origMode); } catch (e) { /* test setting */ }
         try { await fetch(`/api/v2/experiments/${id}`, { method: 'DELETE', credentials: 'same-origin', headers }); } catch (e) { /* disposable */ }
       }
     },
