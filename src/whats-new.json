@@ -5,6 +5,8 @@
     "area": "Search",
     "featured": false,
     "title": "Search the side panel for your own entries or everyone's",
+    "image": "search-scope.png",
+    "imageAlt": "The Search side panel with the Mine and Everyone switch, the line 'Showing only your own entries.' under it, and three demo experiments found for the word Plasmid",
     "summary": "The Search panel now starts on Mine. Switch to Everyone, or pick one person, to find other people's entries.",
     "details": [
       "Mine is selected on every page load and shows only the entries you own; a line under the switch says which scope is on.",
