@@ -5,7 +5,7 @@
  *
  * Needs the app running, headless Google Chrome, and the test account of TEST-ACCOUNTS.md. Static part: the source keeps the size limit, the
  * Apply button and the plate lock, and the soak has the scenario. Browser part: runs the soak scenario `resize-through-popup` on a scratch
- * experiment (big inserts, grow, spinner, shrink, Undo, above 400, Update, save, plate lock). Exit code 1 on any data loss or failure, so
+ * experiment (big inserts, grow, spinner, shrink, Undo, above 400 (clamped to 400 with no message), Update, save, plate lock). Exit code 1 on any data loss or failure, so
  * a build where resizing is broken (the Apply button does nothing, sizes reset, values lost) fails. --static skips the browser part.
  */
 const fs = require('fs');
