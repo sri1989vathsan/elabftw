@@ -1030,7 +1030,7 @@
       {#if pickerLoading}<p class="pm-muted mb-0">{t('Loading')}…</p>{/if}
       {#each pickerExperiments as experiment (experiment.id)}
         <div class="pmc-picker-row">
-          <span class="flex-grow-1 text-truncate">{experiment.title}</span>
+          <span class="flex-grow-1 text-truncate" title={experiment.title}>{experiment.title}</span>
           <span class="pm-muted small">#{experiment.id}</span>
           <button type="button" class="btn btn-ghost btn-sm" disabled={nodes.some(node => node.entity_id === experiment.id && node.project_id === addTo)} on:click={() => addNode({ type: 'experiment', entity_id: experiment.id }, addTo)}>{t('Add')}</button>
         </div>
