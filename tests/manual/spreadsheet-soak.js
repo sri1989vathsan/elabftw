@@ -4164,14 +4164,16 @@ async function spreadsheetSoak(options = {}) {
         const frame = document.createElement('iframe');
         frame.style.cssText = 'position:fixed;left:0;top:0;width:1400px;height:900px;border:0;opacity:0.01;pointer-events:none;z-index:-1';
         document.body.appendChild(frame);
-        const saved = localStorage.getItem('pm-canvas-view');
+        const saved = {};
+        for (const k of Object.keys(localStorage).filter(k => k.startsWith('pm-canvas-view'))) saved[k] = localStorage.getItem(k);
         try {
           localStorage.setItem('pm-canvas-view', '1');
+          for (const k of Object.keys(saved)) localStorage.setItem(k, '1');
           await new Promise(resolve => { frame.addEventListener('load', resolve, { once: true }); frame.src = '/projectmanagement.php'; });
-          await sleep(3000);
           const doc = frame.contentDocument;
-          const tab = [...doc.querySelectorAll('button, a, [role=tab]')].find(x => x.textContent.trim().startsWith('Mindmap soak project'));
-          if (tab) { tab.click(); await sleep(1000); }
+          const findTab = () => [...doc.querySelectorAll('.pm-project-tab')].find(x => x.textContent.trim().startsWith('Mindmap soak project'));
+          for (let i = 0; i < 40 && !findTab(); i++) await sleep(500);
+          if (findTab()) { findTab().click(); for (let i = 0; i < 20 && !doc.querySelector('.pmc-toolbar'); i++) await sleep(500); }
           const open = [...doc.querySelectorAll('.pmc-toolbar button')].find(x => x.textContent.includes('Experiment'));
           if (!open) { dataLoss.push({ context, table: 'mind map', problem: 'mindmap-long-title: the mind map toolbar did not open' }); }
           else {
@@ -4189,7 +4191,7 @@ async function spreadsheetSoak(options = {}) {
           note('mindmap-long-title');
         } finally {
           frame.remove();
-          try { if (saved === null) localStorage.removeItem('pm-canvas-view'); else localStorage.setItem('pm-canvas-view', saved); } catch (x) { /* */ }
+          try { for (const k of Object.keys(localStorage).filter(k => k.startsWith('pm-canvas-view'))) localStorage.removeItem(k); for (const k of Object.keys(saved)) localStorage.setItem(k, saved[k]); } catch (x) { /* */ }
         }
       }
       try { if (expId) await fetch(`/api/v2/experiments/${expId}`, { method: 'DELETE', credentials: 'same-origin', headers }); } catch (x) { /* disposable */ }

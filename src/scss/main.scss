@@ -11150,6 +11150,7 @@ div > .sticky-navbar {
   background: var(--mainbackground);
   border: 1px solid var(--secondary);
   border-radius: 0.5rem;
+  contain: inline-size; // its content (a very long title) must not make the picker, and with it the page, as wide as the text
   margin-top: 0.6rem;
   max-height: 16rem;
   overflow: auto;
