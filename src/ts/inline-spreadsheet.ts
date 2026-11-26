@@ -1205,12 +1205,18 @@ function parseStoredAppearance(value?: string): SpreadsheetAppearance | null {
   }
 }
 
+// A stored default cell padding below this leaves the text touching the cell edges (a default saved by an older version,
+// or with the padding box left at 0): never a padding anyone chose for every new sheet, so new and pasted sheets get the
+// built-in padding instead. A sheet that already exists keeps its own padding, and the padding box still takes 0 per sheet.
+const MIN_STORED_DEFAULT_CELL_PADDING = 4;
+
 function getEffectiveAppearanceDefaults(): SpreadsheetAppearance {
   const defaultsElement = document.getElementById('spreadsheet-appearance-defaults');
-  const notebookDefaults = parseStoredAppearance(defaultsElement?.dataset.notebook);
-  if (notebookDefaults) return notebookDefaults;
-  return parseStoredAppearance(defaultsElement?.dataset.user)
+  const chosen = parseStoredAppearance(defaultsElement?.dataset.notebook)
+    ?? parseStoredAppearance(defaultsElement?.dataset.user)
     ?? { ...DEFAULT_APPEARANCE };
+  if (chosen.cellPadding < MIN_STORED_DEFAULT_CELL_PADDING) chosen.cellPadding = DEFAULT_APPEARANCE.cellPadding;
+  return chosen;
 }
 
 export function encodeSpreadsheetData(sd: SpreadsheetData): string {
