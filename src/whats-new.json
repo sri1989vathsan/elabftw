@@ -18,7 +18,7 @@
     "id": "html-tools-sysadmin",
     "date": "2026-11-25",
     "area": "Settings",
-    "featured": false,
+    "featured": true,
     "title": "HTML tools: a switch, and bundled tools you enable yourself",
     "summary": "Sysadmins turn HTML tools on in Administration. qPCR, Lentivirus and Transfection are installed switched off.",
     "details": [
