@@ -38,7 +38,7 @@
 async function spreadsheetSoak(options = {}) {
   const config = {
     seed: 1, sessions: 2, randomRounds: 30, settleMs: 900, quick: false, keepTables: false,
-    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-protocol-tables', 'html-tool-tables-have-gutter', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'html-tool-switch', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'editor-toolbar-wraps', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
+    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-protocol-tables', 'html-tool-tables-have-gutter', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'html-tool-lab-calculator', 'html-tool-switch', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'editor-toolbar-wraps', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
     ...options,
   };
   // The scenarios below the list above are added on lines of their own, so that parallel additions to the list merge cleanly.
@@ -4769,6 +4769,32 @@ async function spreadsheetSoak(options = {}) {
         await listedInPanel();
       }
       await verify('html-tool-bundled-disabled: final', true);
+    },
+    // The bundled Lab Calculator: off it is a download, on it is served to run with the tool CSP and nothing from the network, and it names no lab.
+    async 'html-tool-lab-calculator'() {
+      const tools = await fetch('api/v2/html_tools', { credentials: 'same-origin' }).then(r => r.json()).catch(() => []);
+      const calc = (Array.isArray(tools) ? tools : []).find(tool => /Lab Calculator \(bundled/.test(tool.name));
+      context = 'html-tool-lab-calculator';
+      if (!calc) { note('skipped-no-lab-calculator-or-not-sysadmin'); return; }
+      const wasEnabled = Number(calc.enabled) === 1;
+      const csrf = document.querySelector('meta[name=csrf-token]').content;
+      const patch = enabled => fetch(`api/v2/html_tools/${calc.id}`, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf }, body: JSON.stringify({ enabled }) });
+      try {
+        await patch(0);
+        const off = await fetch(calc.launch_url, { credentials: 'same-origin' });
+        if (!/^attachment/.test(off.headers.get('Content-Disposition') || '')) dataLoss.push({ context, where: 'route', problem: 'the Lab Calculator is not a download while it is off' });
+        await patch(1);
+        const on = await fetch(calc.launch_url, { credentials: 'same-origin' });
+        const html = await on.text();
+        const csp = on.headers.get('Content-Security-Policy') || '';
+        if (!/^inline/.test(on.headers.get('Content-Disposition') || '')) dataLoss.push({ context, where: 'route', problem: 'the enabled Lab Calculator is not sent to run' });
+        if (!/connect-src 'none'/.test(csp) || !/sandbox/.test(csp)) dataLoss.push({ context, where: 'csp', problem: 'the Lab Calculator is served without the tool CSP' });
+        if (/Syphy|ETH Z|googleapis|gstatic/.test(html)) dataLoss.push({ context, where: 'html', problem: 'the Lab Calculator names a lab or loads a web font' });
+        if (!/id="dil-calc-btn"/.test(html) || !/eLabFTW BRIDGE \(pick\)/.test(html)) dataLoss.push({ context, where: 'html', problem: 'the Lab Calculator is missing its calculator or the pick bridge' });
+      } finally {
+        await patch(wasEnabled ? 1 : 0);
+      }
+      await verify('html-tool-lab-calculator: final', true);
     },
     // The sysadmin's switch of the HTML tools feature: off, nothing is listed or served to anybody; on, the tools and their own enabled flags are back as they were.
     async 'html-tool-switch'() {
