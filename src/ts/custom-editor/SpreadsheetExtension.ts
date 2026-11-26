@@ -2632,11 +2632,17 @@ export function registerSpreadsheetExtension(editor: Editor): void {
   // it should be) vanishing while scrolling, or while editing. Re-checked
   // here against the spacer's own rect too, not just the table's, before
   // actually destroying the live overlay.
+  // Sheets are mounted a whole screen ahead of the one being read, and torn down only two screens away. The
+  // real tables are invisible (the overlays stand in for them), so a sheet that scrolls into view before its
+  // overlay exists is a blank gap until the next frame mounts it: a flick of the wheel or a scrollbar drag
+  // outran the old 400 px look-ahead, and the sheets came back only once the page stood still.
+  const mountMargin = (): number => Math.max(400, window.innerHeight);
+  const keepMargin = (): number => 2 * mountMargin();
   const isNearViewport = (
     table: HTMLTableElement,
     iframeTop = getEditorIframe()?.getBoundingClientRect().top ?? 0,
+    margin = mountMargin(),
   ): boolean => {
-    const margin = 400;
     const viewportTop = -margin;
     const viewportBottom = window.innerHeight + margin;
     const inRange = (rect: DOMRect): boolean => rect.bottom + iframeTop >= viewportTop && rect.top + iframeTop <= viewportBottom;
@@ -2663,7 +2669,7 @@ export function registerSpreadsheetExtension(editor: Editor): void {
     pendingOverlayRemovals.add(table);
     window.requestAnimationFrame(() => {
       pendingOverlayRemovals.delete(table);
-      if (isNearViewport(table)) return;
+      if (isNearViewport(table, undefined, keepMargin())) return;
       // The table being edited stays mounted while scrolled away, so an
       // in-progress cell edit or pending change is never interrupted.
       const entry = spreadsheetOverlays.get(table);
@@ -2677,11 +2683,11 @@ export function registerSpreadsheetExtension(editor: Editor): void {
       const table = entry.target as HTMLTableElement;
       if (entry.isIntersecting) {
         mountPreview(table);
-      } else if (!isNearViewport(table)) {
+      } else if (!isNearViewport(table, undefined, keepMargin())) {
         removeOverlayIfStillOutOfView(table);
       }
     });
-  }, { rootMargin: '400px 0px' });
+  }, { rootMargin: '100% 0px' });
 
   // Each table owns exactly one layout spacer (see spreadsheetSpacers). When a
   // table node is replaced (undo, a rebuilt overlay), its old spacer is left
@@ -2770,10 +2776,14 @@ export function registerSpreadsheetExtension(editor: Editor): void {
       // during a scroll, even when all overlays are only static previews.
       const iframeTop = getEditorIframe()?.getBoundingClientRect().top ?? 0;
       const visibility = Array.from(editor.getBody()?.querySelectorAll<HTMLTableElement>('table.elabftw-spreadsheet') ?? [])
-        .map(table => ({ table, near: isNearViewport(table, iframeTop) }));
-      visibility.forEach(({ table, near }) => {
+        .map(table => ({
+          table,
+          near: isNearViewport(table, iframeTop),
+          kept: isNearViewport(table, iframeTop, keepMargin()),
+        }));
+      visibility.forEach(({ table, near, kept }) => {
         if (near) mountPreview(table);
-        else removeOverlayIfStillOutOfView(table);
+        else if (!kept) removeOverlayIfStillOutOfView(table);
       });
     });
   };
