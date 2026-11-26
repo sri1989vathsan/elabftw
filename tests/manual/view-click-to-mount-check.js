@@ -26,7 +26,7 @@ const results = [];
 const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail: ok ? undefined : detail }); };
 
 const src = read('src/ts/inline-spreadsheet.ts');
-const lazy = src.slice(src.indexOf('export function activateLazySpreadsheetViews'), src.indexOf('export function activateLazySpreadsheetViews') + 9000);
+const lazy = src.slice(src.indexOf('export function activateLazySpreadsheetViews'), src.indexOf('export function activateLazySpreadsheetViews') + 14000);
 check('S1 the view code has no scroll observer (nothing is built or torn down by scrolling)', !/IntersectionObserver/.test(lazy.slice(0, lazy.indexOf('Regenerates clean static'))), 'an IntersectionObserver is still there');
 check('S2 a press on a static sheet builds its grid and selects the pressed cell', /root\.addEventListener\('mousedown'/.test(lazy) && /cellOf\(td\)/.test(lazy) && /updateSelectionFromCoords/.test(lazy), 'missing');
 check('S3 the grid is built beside the table, invisible, and takes its place only when fitted (never lower than the table)', /visibility: 'hidden'/.test(lazy) && /elabftw-spreadsheet-fitted/.test(lazy) && /host\.style\.minHeight/.test(lazy), 'missing');
