@@ -129,6 +129,9 @@ try {
     const f = ratio(v.accent, v.surface);
     check(`C3 ${name}: the focus colour (--accent) stands out from the input border and background (${f.toFixed(2)}:1 on --surface)`, f >= 3 && v.accent !== v['input-border'], f.toFixed(2));
   }
+  // layout guard: the plasmid table must not be wider than the card (the Name input has an intrinsic width; the % and the remove button were clipped)
+  check('C4 plasmid table: table-layout fixed, a colgroup with widths for the number columns and the remove button, and min-width:0 on the name input and its wrapper',
+    /\.plasmid-table \{[^}]*table-layout:\s*fixed/.test(css) && /\.plasmid-table td > div \{[^}]*min-width:\s*0/.test(css) && /\.plasmid-table td > div > input \{[^}]*min-width:\s*0/.test(css) && /<table class="plasmid-table">\s*<colgroup>(<col[^>]*>){5}<\/colgroup>/.test(html), 'layout rules missing');
   console.log('      contrast now: ' + nums.join(', '));
 }
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
