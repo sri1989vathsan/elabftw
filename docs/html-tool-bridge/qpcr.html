@@ -357,6 +357,7 @@ input[type=color]::-webkit-color-swatch{border-radius:50%;border:none;}
     <input class="exp-name" id="expName" placeholder="Experiment name…" value="qPCR Experiment" autocomplete="off">
   </div>
   <div class="hdr-r">
+    <input class="date-inp" id="expLab" placeholder="Lab (optional)…" size="16" autocomplete="off" title="Printed in the protocol header; leave empty to leave it out">
     <input type="date" class="date-inp" id="expDate">
     <button class="btn btn-p btn-sm no-print elabftw-only" hidden onclick="sendPlateToElabftw()" title="Insert the plate into the main text of the experiment you are editing">Plate → eLabFTW</button>
     <button class="btn btn-ghost btn-sm no-print" onclick="clearPlate()">Clear plate</button>
@@ -598,6 +599,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('themeBtn').textContent = '☾';
   document.getElementById('expName').addEventListener('input', update);
   document.getElementById('expDate').addEventListener('input', update);
+  document.getElementById('expLab').addEventListener('input', update);
   renderSamples(); renderGenes(); renderPlate(); update();
 });
 
@@ -972,7 +974,8 @@ function renderProtocol(geneData, cfg) {
   const L=[];
   L.push('═══════════════════════════════════════════════════════');
   L.push(`  qPCR PROTOCOL  ·  ${expName}`);
-  L.push(`  Date: ${expDate}   Lab: Syphy-lab, ETH Zürich`);
+  const expLab=(document.getElementById('expLab').value||'').trim();
+  L.push(`  Date: ${expDate}${expLab?'   Lab: '+expLab:''}`);
   L.push('═══════════════════════════════════════════════════════');
   L.push('');
   L.push('REACTION SETUP');
@@ -1109,7 +1112,7 @@ function protocolSections(){
   const totWells=Object.keys(S.wells).length;
   const totNTC=Object.values(S.wells).filter(a=>a?.sid==='NTC').length;
   const sec=[
-    {type:'title',text:'qPCR protocol · '+expName,meta:['Date: '+expDate+'   Lab: Syphy-lab, ETH Zürich']},
+    {type:'title',text:'qPCR protocol · '+expName,meta:['Date: '+expDate+((document.getElementById('expLab').value||'').trim()?'   Lab: '+(document.getElementById('expLab').value||'').trim():'')]},
     {type:'heading',text:'Reaction setup'},
     {type:'keyvalue',columns:['Setting','Value'],rows:[
       ['Instrument','QuantStudio 3 (QS3)'],['Chemistry','SYBR Green, Fast mode'],

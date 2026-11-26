@@ -1,6 +1,6 @@
 ═══════════════════════════════════════════════════════
   qPCR PROTOCOL  ·  TEST EXPERIMENT
-  Date: 2026-11-25   Lab: Syphy-lab, ETH Zürich
+  Date: 2026-11-25   Lab: Test lab
 ═══════════════════════════════════════════════════════
 
 REACTION SETUP
