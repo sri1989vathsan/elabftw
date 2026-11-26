@@ -11,6 +11,7 @@
   --surface: #ffffff;
   --surface2: #f5f7fa;
   --border: #dde2ea;
+  --input-border: #7a869a;   /* boxes of editable fields: >= 3:1 on --surface and --surface2 */
   --fg: #1a1d23;
   --fg2: #4a5568;
   --fg3: #8896a8;
@@ -28,7 +29,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0d0f14; --surface: #161921; --surface2: #1c1f29;
-    --border: #2a2e3d; --fg: #e4e7ef; --fg2: #8d95a8; --fg3: #525c6e;
+    --border: #2a2e3d; --input-border: #646f86; --fg: #e4e7ef; --fg2: #8d95a8; --fg3: #525c6e;
     --accent: #5b9cf6; --accent-bg: #1a2540;
     --accent2: #22d3ee; --accent2-bg: #083344;
     color-scheme: dark;
@@ -36,7 +37,7 @@
 }
 :root[data-theme="dark"] {
   --bg: #0d0f14; --surface: #161921; --surface2: #1c1f29;
-  --border: #2a2e3d; --fg: #e4e7ef; --fg2: #8d95a8; --fg3: #525c6e;
+  --border: #2a2e3d; --input-border: #646f86; --fg: #e4e7ef; --fg2: #8d95a8; --fg3: #525c6e;
   --accent: #5b9cf6; --accent-bg: #1a2540;
   --accent2: #22d3ee; --accent2-bg: #083344;
   color-scheme: dark;
@@ -117,9 +118,9 @@ header .hdr-sub { font-size: 11px; color: var(--fg3); }
 .cond-card.expanded .cond-toggle { transform: rotate(180deg); }
 .cond-del { font-size: 11px; color: var(--fg3); text-decoration: none; border: none; background: none; cursor: pointer; display: block; text-align: right; margin-top: 4px; }
 .cond-del:hover { color: #dc2626; }
-.cond-notes { width: 100%; padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); font-family: var(--font); font-size: 11px; resize: vertical; min-height: 44px; outline: none; margin-top: 4px; }
+.cond-notes { width: 100%; padding: 5px 7px; border: 1px solid var(--input-border); border-radius: 6px; background: var(--surface); color: var(--fg); font-family: var(--font); font-size: 11px; resize: vertical; min-height: 44px; outline: none; margin-top: 4px; }
 .cond-notes:focus { border-color: var(--accent); }
-.exp-notes-global { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); color: var(--fg); font-family: var(--font); font-size: 12px; resize: vertical; min-height: 56px; outline: none; margin-bottom: 10px; }
+.exp-notes-global { width: 100%; padding: 8px 10px; border: 1px solid var(--input-border); border-radius: 8px; background: var(--surface2); color: var(--fg); font-family: var(--font); font-size: 12px; resize: vertical; min-height: 56px; outline: none; margin-bottom: 10px; }
 .exp-notes-global:focus { border-color: var(--accent); }
 .master-tube-a thead tr th { background: var(--accent2-bg); color: var(--accent2); }
 .master-tube-a { border: 1.5px solid var(--accent2); border-radius: 8px; overflow: hidden; }
@@ -130,7 +131,7 @@ header .hdr-sub { font-size: 11px; color: var(--fg3); }
 .field-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .field-row label { font-size: 11px; color: var(--fg3); min-width: 60px; }
 .field-row select, .field-row input[type=number], .field-row input[type=text] {
-  flex: 1; padding: 4px 7px; border: 1px solid var(--border); border-radius: 6px;
+  flex: 1; padding: 4px 7px; border: 1px solid var(--input-border); border-radius: 6px;
   background: var(--surface); color: var(--fg); font-family: var(--font); font-size: 12px; outline: none;
 }
 .field-row select:focus, .field-row input:focus { border-color: var(--accent); }
@@ -139,7 +140,7 @@ header .hdr-sub { font-size: 11px; color: var(--fg3); }
 .plasmid-table th { font-size: 10px; font-weight: 600; color: var(--fg3); text-align: left; padding: 2px 4px; }
 .plasmid-table td { padding: 2px 3px; }
 .plasmid-table input {
-  width: 100%; padding: 3px 5px; border: 1px solid var(--border); border-radius: 5px;
+  width: 100%; padding: 3px 5px; border: 1px solid var(--input-border); border-radius: 5px;
   background: var(--surface); color: var(--fg); font-family: var(--font); font-size: 11px; outline: none;
 }
 .plasmid-table input:focus { border-color: var(--accent); }
@@ -184,7 +185,7 @@ header .hdr-sub { font-size: 11px; color: var(--fg3); }
 .list-table th { font-size: 11px; font-weight: 600; color: var(--fg3); text-align: left; padding: 6px 8px; border-bottom: 2px solid var(--border); white-space: nowrap; }
 .list-table td { padding: 5px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .list-table td input, .list-table td select {
-  width: 100%; padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px;
+  width: 100%; padding: 4px 6px; border: 1px solid var(--input-border); border-radius: 5px;
   background: var(--surface2); color: var(--fg); font-family: var(--font); font-size: 12px; outline: none; min-width: 60px;
 }
 .list-table td input:focus, .list-table td select:focus { border-color: var(--accent); }
