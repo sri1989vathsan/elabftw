@@ -4544,6 +4544,48 @@ async function spreadsheetSoak(options = {}) {
       }
       note('lineage-roles-and-query');
     },
+    // Calendar page: two to-dos that start at the same time keep their left/right order when one is resized past the other's end and back
+    // (the lane order used to follow the end time). Made through the API, shown in a hidden calendar.php frame (see calendar-lane-order-check.js
+    // for the page-level version with real mouse drags).
+    async 'calendar-lane-order'() {
+      const table = 'calendar lane order';
+      const call = async (method, path, body) => {
+        const r = await fetch(`/api/v2/${path}`, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: body ? JSON.stringify(body) : null });
+        return { loc: r.headers.get('Location'), json: method === 'GET' ? await r.json() : null };
+      };
+      const ids = [];
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'position:fixed;left:-3000px;top:0;width:1400px;height:1000px;border:0';
+      try {
+        const day = new Date(); day.setDate(day.getDate() - ((day.getDay() + 6) % 7) + 1); day.setHours(10, 0, 0, 0);
+        for (const [name, minutes] of [['SOAKLANE long', 180], ['SOAKLANE short', 120]]) {
+          const r = await call('POST', 'todolist', { content: name, deadline: day.toISOString(), duration_minutes: minutes });
+          ids.push(Number(String(r.loc).split('/').pop()));
+        }
+        const lefts = async () => {
+          frame.src = '/calendar.php';
+          if (!frame.isConnected) document.body.appendChild(frame);
+          await new Promise(resolve => { frame.onload = resolve; });
+          const doc = frame.contentDocument;
+          for (let i = 0; i < 40 && ![...doc.querySelectorAll('.cal-ev')].some(e => e.textContent.includes('SOAKLANE short')); i++) {
+            [...doc.querySelectorAll('button')].find(b => /^week$/i.test(b.textContent.trim()))?.click();
+            await sleep(250);
+          }
+          const left = text => { const el = [...doc.querySelectorAll('.cal-ev')].find(e => e.textContent.includes(text)); return el ? el.getBoundingClientRect().left : null; };
+          return { long: left('SOAKLANE long'), short: left('SOAKLANE short') };
+        };
+        for (const [minutes, where] of [[120, 'start'], [195, 'short past the long one'], [120, 'short back']]) {
+          await call('PATCH', `todolist/${ids[1]}`, { duration_minutes: minutes, notifOnSaved: 0 });
+          const pos = await lefts();
+          if (pos.long === null || pos.short === null) dataLoss.push({ context, table, problem: `${where}: a block is not shown` });
+          else if (!(pos.long < pos.short - 1)) dataLoss.push({ context, table, problem: `${where}: the long block is not left of the short one (${Math.round(pos.long)} vs ${Math.round(pos.short)}), lane order follows the duration` });
+        }
+      } finally {
+        frame.remove();
+        for (const id of ids) await call('DELETE', `todolist/${id}`).catch(() => {});
+      }
+      note('calendar-lane-order');
+    },
     // A sheet whose formula and format bars are open, scrolled out of reach (so another sheet is the active one) and back, shows no
     // blank band where those bars were: its bars are there (a live grid), or there is no gap above the grid at all.
     // Sheets are mounted a whole screen ahead of the one being read (SpreadsheetExtension mountMargin): the real tables are invisible, so a
