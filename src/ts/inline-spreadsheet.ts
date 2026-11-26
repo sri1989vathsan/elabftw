@@ -309,6 +309,16 @@ function stopFocusReclaim(tick: () => void): void {
   }
 }
 
+/**
+ * The cell editor box fires `blur` both when focus moves to another element (the edit is over) and when the whole window or tab
+ * loses focus (another window, a notification, the address bar, a second browser instance): then document.activeElement is still
+ * the box and the document has no focus. The second case must not close the editor, or it vanishes by itself while the person
+ * is typing or pausing; the browser hands the focus back to the box when the window returns.
+ */
+function rescueBlurIsWindowFocusLoss(box: HTMLElement): boolean {
+  return document.activeElement === box && !document.hasFocus();
+}
+
 let cutCopy: { done: boolean } | null = null;
 function copyForCut(container: HTMLElement): boolean {
   const sink = container.querySelector<HTMLElement>('.jss_textarea, #jss_textarea');
@@ -6208,7 +6218,7 @@ export function openSpreadsheetModal(
           cancelRescueInput();
         }
       });
-      el.addEventListener('blur', commitRescueInput);
+      el.addEventListener('blur', () => { if (!rescueBlurIsWindowFocusLoss(el)) commitRescueInput(); });
       // Distinguish at a glance what the next keystroke will do: replace a
       // selection outright, Excel-style -- reachable not just through our
       // own selectAll (openCellEditor's double-click case never uses it,
@@ -10321,7 +10331,7 @@ export function buildReadOnlySpreadsheetHost(
         cancelRescueInput();
       }
     });
-    el.addEventListener('blur', commitRescueInput);
+    el.addEventListener('blur', () => { if (!rescueBlurIsWindowFocusLoss(el)) commitRescueInput(); });
     // Distinguish at a glance what the next keystroke will do: replace a
     // selection outright, Excel-style -- a triple-click lands on this
     // textarea once it's already open, and the browser's own native
