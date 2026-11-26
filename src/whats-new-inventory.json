@@ -245,5 +245,21 @@
     ],
     "image": "orders-database-flow.png",
     "imageAlt": "The new-order form with a title typed: under the notes, a box Add it to the Database too (not ticked) says the item is not in the database yet"
+  },
+  {
+    "id": "lineage-graph-query",
+    "date": "2026-11-26",
+    "area": "Database",
+    "featured": false,
+    "title": "Lineage graph with roles, and a lineage query",
+    "summary": "The Lineage section is now a graph: parents with their role on the left, the entry in the middle, what was made from it on the right.",
+    "details": [
+      "Each parent has a role: backbone, insert, primers, template, derived from or other. Add parent asks for it; Remove parent is in the strip.",
+      "Click a box to see its type, location and notes. Double click opens the entry. All descendants as a list shows every generation.",
+      "Query, under the graph: all ancestors or descendants, by module, role, title word or depth, or only leaves. Copy as table or CSV.",
+      "A deleted parent shows as a grey Removed item box, one you cannot read as Item you cannot read. The cloning tools save the roles."
+    ],
+    "image": "guide-lineage.png",
+    "imageAlt": "The Lineage section of a plasmid as a graph: parent boxes with their role, the plasmid in purple, daughter boxes in teal, and the Query strip under it"
   }
 ]
