@@ -8209,6 +8209,9 @@ body.html-tool-workspace-open:not(.html-tool-workspace-is-maximized) .inline-spr
 // border/color-mix() tint is what these three toolbars use instead.
 .elabftw-spreadsheet-readonly-toggle {
   align-items: center;
+  box-sizing: border-box;
+  /* the room that the static table of a view page keeps for this bar (.elabftw-static-sheet-frame), the same on every branch */
+  min-height: 40px;
   background: var(--mainbackground);
   border: none;
   border-bottom: 1px solid var(--secondary);
@@ -12571,8 +12574,8 @@ $not-sheet-view: ":not([data-spreadsheet*='\"plateView\":\"sheet\"']):not([data-
   }
 
   /* The static table of a sheet on a view page is drawn like the grid that replaces it on the first click (buildReadOnlySpreadsheetHost),
-     so the swap does not change fonts, padding, gutter, header or sizes: 16 px text with line height 1, 8 px padding, fixed layout with the
-     saved column widths, light grey coordinate cells in normal weight, a 33 px letter row, cell text that wraps inside its cell.
+     so the swap does not change fonts, padding, gutter, header or sizes: 16 px text with line height 1, 8 px padding, the
+     saved column widths (a column nobody sized grows to fit its text, as in the grid), light grey coordinate cells in normal weight, a 33 px letter row, cell text that wraps inside its cell.
      Per-cell inline styles (colours, bold, alignment, sizes) still win. Screen only: the printed page keeps its own table. */
   /* The frame the view page puts around a saved sheet (activateLazySpreadsheetViews) stands for the grid that replaces it on the first click:
      it is as wide as the table (never wider than the page: then it scrolls sideways, with a thin bar like the grid's), and it keeps the
@@ -12599,7 +12602,6 @@ $not-sheet-view: ":not([data-spreadsheet*='\"plateView\":\"sheet\"']):not([data-
 
   #body_view table.elabftw-spreadsheet:not([data-spreadsheet-style='notebook']) {
     font-size: 16px;
-    table-layout: fixed;
 
     td,
     th {
@@ -12629,6 +12631,17 @@ $not-sheet-view: ":not([data-spreadsheet*='\"plateView\":\"sheet\"']):not([data-
       font-size: inherit;
       font-weight: 400;
       text-align: center;
+    }
+
+    // A column nobody sized (the default 100 px) grows to fit its longest value, up to 360 px, as the grid does (fitUnsizedColumns):
+    // the view code marks those columns' cells and the table lays itself out by its cells. A sized column keeps its saved width and its text wraps.
+    td.elabftw-fit-col {
+      max-width: 360px;
+      white-space: nowrap;
+    }
+
+    > thead > tr > .spreadsheet-coordinate:not(:first-child) {
+      width: 100px;
     }
 
     > thead > tr > .spreadsheet-coordinate {

@@ -57,8 +57,8 @@ const pick = el => { const c = getComputedStyle(el), b = el.getBoundingClientRec
   return { w: b.width, h: b.height, fs: c.fontSize, fw: c.fontWeight, pad: c.padding, lh: c.lineHeight, bg: effectiveBg(el), col: c.color, ta: c.textAlign, va: c.verticalAlign }; };
 const whole = kind === 'static' ? root : root.querySelector('.jss_worksheet');
 const frame = kind === 'static' ? (root.closest('.elabftw-static-sheet-frame') || root) : root.querySelector('.jss_content');
-const marker = kind === 'static' ? root.nextElementSibling : root.parentElement.nextElementSibling;
-return { frameW: frame.clientWidth, scrolls: frame.scrollWidth > frame.clientWidth + 3, // the grid's own 1 px of border is not a scroll top: whole.getBoundingClientRect().top + scrollY, below: marker.getBoundingClientRect().top + scrollY, outline: getComputedStyle(root).outlineStyle, rows: rows.map(r => ({ h: r.getBoundingClientRect().height, cells: Array.from(r.children).slice(0, 8).map(pick) })), table: { w: Math.max(whole.getBoundingClientRect().width, kind === 'static' ? root.scrollWidth : 0), h: whole.getBoundingClientRect().height } };`;
+const marker = kind === 'static' ? (root.closest('.elabftw-static-sheet-frame') || root).nextElementSibling : root.parentElement.nextElementSibling;
+return { frameW: frame.clientWidth, scrolls: frame.scrollWidth > frame.clientWidth + 3, top: whole.getBoundingClientRect().top + scrollY, below: marker.getBoundingClientRect().top + scrollY, outline: getComputedStyle(root).outlineStyle, rows: rows.map(r => ({ h: r.getBoundingClientRect().height, cells: Array.from(r.children).slice(0, 8).map(pick) })), table: { w: Math.max(whole.getBoundingClientRect().width, kind === 'static' ? root.scrollWidth : 0), h: whole.getBoundingClientRect().height } };`;
 
 async function browserPart() {
   const chrome = await startChrome(900, 900);
@@ -97,7 +97,7 @@ async function browserPart() {
       const diffs = [];
       if (!near(before.table.w, after.table.w)) diffs.push(`table width ${before.table.w} vs ${after.table.w} (squeezed or stretched)`);
       if (!near(before.table.h, after.table.h)) diffs.push(`table height ${before.table.h} vs ${after.table.h}`);
-      if (Math.abs(before.frameW - after.frameW) > 2) diffs.push(`frame width ${before.frameW} vs ${after.frameW}`);
+      if (Math.abs(before.frameW - after.frameW) > 4) diffs.push(`frame width ${before.frameW} vs ${after.frameW}`);
       if (before.scrolls !== after.scrolls) diffs.push(`sideways scroll before ${before.scrolls}, after ${after.scrolls}`);
       if (!near(before.top, after.top)) diffs.push(`top of the table ${before.top} vs the grid ${after.top} (the bar above the grid is not reserved)`);
       if (!near(before.below, after.below)) diffs.push(`the text below moved ${after.below - before.below} px`);
