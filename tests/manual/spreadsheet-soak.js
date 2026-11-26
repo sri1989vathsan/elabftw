@@ -53,6 +53,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'goals-conclusion-view');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'fx-text-intact');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'fx-clamp-whole-lines');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'mindmap-long-title');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'static-sheet-look');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
@@ -4149,6 +4150,51 @@ async function spreadsheetSoak(options = {}) {
         try { if (origMode) await setMode(origMode); } catch (e) { /* test setting */ }
         try { await fetch(`/api/v2/experiments/${id}`, { method: 'DELETE', credentials: 'same-origin', headers }); } catch (e) { /* disposable */ }
       }
+    },
+    // The mind map's "Add an experiment" list with a 255-character title: the row stays inside the picker and the page does not scroll
+    // sideways (Project management page in a 1400 px iframe, canvas view; the project and the experiment are deleted afterwards).
+    async 'mindmap-long-title'() {
+      const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+      const title = ('LongTitle' + 'x'.repeat(300)).slice(0, 255);
+      const e = await fetch('/api/v2/experiments', { method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify({ title }) });
+      const expId = parseInt((e.headers.get('location') || '').split('/').pop(), 10);
+      const p = await fetch('/api/v2/todolist_projects', { method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify({ name: 'Mindmap soak project' }) });
+      const projId = parseInt((p.headers.get('location') || '').split('/').pop(), 10);
+      if (!expId || !projId) { fail('mindmap-long-title: could not create the experiment or project'); }
+      else {
+        const frame = document.createElement('iframe');
+        frame.style.cssText = 'position:fixed;left:0;top:0;width:1400px;height:900px;border:0;opacity:0.01;pointer-events:none;z-index:-1';
+        document.body.appendChild(frame);
+        const saved = localStorage.getItem('pm-canvas-view');
+        try {
+          localStorage.setItem('pm-canvas-view', '1');
+          await new Promise(resolve => { frame.addEventListener('load', resolve, { once: true }); frame.src = '/projectmanagement.php'; });
+          await sleep(3000);
+          const doc = frame.contentDocument;
+          const tab = [...doc.querySelectorAll('button, a, [role=tab]')].find(x => x.textContent.trim().startsWith('Mindmap soak project'));
+          if (tab) { tab.click(); await sleep(1000); }
+          const open = [...doc.querySelectorAll('.pmc-toolbar button')].find(x => x.textContent.includes('Experiment'));
+          if (!open) { dataLoss.push({ context, table: 'mind map', problem: 'mindmap-long-title: the mind map toolbar did not open' }); }
+          else {
+            open.click(); await sleep(500);
+            const input = doc.querySelector('.pmc-picker input[type=search]');
+            input.value = 'LongTitle'; input.dispatchEvent(new Event('input', { bubbles: true })); await sleep(1500);
+            const picker = doc.querySelector('.pmc-picker');
+            const row = picker && [...picker.querySelectorAll('.pmc-picker-row')].find(x => x.textContent.includes('LongTitle'));
+            if (!row) dataLoss.push({ context, table: 'mind map', problem: 'mindmap-long-title: the long-title row was not listed' });
+            else {
+              const pr = picker.getBoundingClientRect(); const rr = row.getBoundingClientRect();
+              if (rr.width > pr.width + 1 || picker.scrollWidth - picker.clientWidth > 1 || doc.documentElement.scrollWidth > 1401) dataLoss.push({ context, table: 'mind map', problem: `mindmap-long-title: the row is ${Math.round(rr.width)} px in a ${Math.round(pr.width)} px picker, page width ${doc.documentElement.scrollWidth}` });
+            }
+          }
+          note('mindmap-long-title');
+        } finally {
+          frame.remove();
+          try { if (saved === null) localStorage.removeItem('pm-canvas-view'); else localStorage.setItem('pm-canvas-view', saved); } catch (x) { /* */ }
+        }
+      }
+      try { if (expId) await fetch(`/api/v2/experiments/${expId}`, { method: 'DELETE', credentials: 'same-origin', headers }); } catch (x) { /* disposable */ }
+      try { if (projId) await fetch(`/api/v2/todolist_projects/${projId}`, { method: 'DELETE', credentials: 'same-origin', headers }); } catch (x) { /* disposable */ }
     },
     // Dragging over cells: the selection follows, the fill handle lets go of the pointer meanwhile and comes back.
     async 'drag-select'() {

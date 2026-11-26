@@ -11193,7 +11193,12 @@ div > .sticky-navbar {
   border-top: 1px solid var(--superlight);
   display: flex;
   gap: 0.6rem;
+  min-width: 0;
   padding: 0.3rem 0;
+
+  > .text-truncate {
+    min-width: 0;
+  }
 }
 
 .pm-columns {
