@@ -12574,6 +12574,29 @@ $not-sheet-view: ":not([data-spreadsheet*='\"plateView\":\"sheet\"']):not([data-
      so the swap does not change fonts, padding, gutter, header or sizes: 16 px text with line height 1, 8 px padding, fixed layout with the
      saved column widths, light grey coordinate cells in normal weight, a 33 px letter row, cell text that wraps inside its cell.
      Per-cell inline styles (colours, bold, alignment, sizes) still win. Screen only: the printed page keeps its own table. */
+  /* The frame the view page puts around a saved sheet (activateLazySpreadsheetViews) stands for the grid that replaces it on the first click:
+     it is as wide as the table (never wider than the page: then it scrolls sideways, with a thin bar like the grid's), and it keeps the
+     height of the grid's bar of buttons above the table (40 px), so the text below does not move when the grid arrives. The table in it
+     keeps its saved width instead of being squeezed to the page, and has no dashed hover outline: the grid has none. */
+  #body_view .elabftw-static-sheet-frame {
+    margin: 8px 0;
+    max-width: 100%;
+    overflow-x: auto;
+    padding-top: 40px;
+    scrollbar-width: thin;
+    width: fit-content;
+
+    > table.elabftw-spreadsheet {
+      cursor: default;
+      margin: 0;
+      max-width: none;
+
+      &:hover {
+        outline: none;
+      }
+    }
+  }
+
   #body_view table.elabftw-spreadsheet:not([data-spreadsheet-style='notebook']) {
     font-size: 16px;
     table-layout: fixed;
