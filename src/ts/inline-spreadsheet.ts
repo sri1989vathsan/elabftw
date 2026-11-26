@@ -12118,6 +12118,15 @@ export function activateLazySpreadsheetViews(root: ParentNode): void {
     frame.classList.toggle(FILTER_HIDDEN_CLASS, table.classList.contains(FILTER_HIDDEN_CLASS));
     table.replaceWith(frame);
     frame.append(table);
+    // columns nobody sized (width absent or the default) grow to fit their text in the grid: mark their cells, so the static table does too
+    const headCells = Array.from(table.querySelectorAll<HTMLElement>(':scope > thead > tr:first-child > th'));
+    const bodyRows = Array.from(table.querySelectorAll<HTMLTableRowElement>(':scope > tbody > tr'));
+    if (headCells.length * bodyRows.length > AUTO_FIT_MAX_CELLS) return;
+    headCells.forEach((head, col) => {
+      const width = Number.parseFloat(head.style.width);
+      if (col === 0 || (Number.isFinite(width) && Math.round(width) !== DEFAULT_DATA_COL_WIDTH)) return;
+      bodyRows.forEach(row => row.children[col]?.classList.add('elabftw-fit-col'));
+    });
   });
 }
 
