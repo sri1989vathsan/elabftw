@@ -261,5 +261,21 @@
     ],
     "image": "lineage-graph-query.png",
     "imageAlt": "The Lineage section: three grey parent boxes with their roles, the plasmid in purple, teal daughters and a grandchild, the details strip and the Query strip with its results"
+  },
+  {
+    "id": "lineage-experiments-resources",
+    "date": "2026-11-26",
+    "area": "Experiments",
+    "featured": false,
+    "title": "Lineage for experiments and resources",
+    "summary": "Say which experiment a new one repeats or follows up, or which resource it was made from, and see the family as a graph.",
+    "details": [
+      "The Lineage section, after the Links, has Add parent and Add daughter. Search the entry and pick it; nothing is added by itself.",
+      "Parents are experiments for an experiment and resources for a resource. An entry cannot come from its own descendant.",
+      "Click a box for its category and the start of its text. Remove parent is in the strip. All descendants as a list shows each generation.",
+      "An entry you cannot read is a grey box without a name, a deleted one shows as Removed item. You need edit rights to change the parents."
+    ],
+    "image": "lineage-experiments-resources.png",
+    "imageAlt": "The Lineage section of an experiment as a graph: the experiment it repeats on the left, the experiment in the middle, a follow-up on the right"
   }
 ]
