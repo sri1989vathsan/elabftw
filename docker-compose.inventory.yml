@@ -13,6 +13,11 @@ services:
       - ./web/lineage.php:/elabftw/web/lineage.php:ro
       - ./web/lineage.js:/elabftw/web/lineage.js:ro
       - ./web/lineage.css:/elabftw/web/lineage.css:ro
+      - ./web/lineage-graph.js:/elabftw/web/lineage-graph.js:ro
+      - ./web/lineage-graph.inc.php:/elabftw/web/lineage-graph.inc.php:ro
+      - ./web/lineage-query.js:/elabftw/web/lineage-query.js:ro
+      - ./web/lineage-query.php:/elabftw/web/lineage-query.php:ro
+      - ./web/lineage-query.inc.php:/elabftw/web/lineage-query.inc.php:ro
       - ./web/table-scroll.css:/elabftw/web/table-scroll.css:ro
       - ./web/table-scroll.js:/elabftw/web/table-scroll.js:ro
       - ./web/sequence-add.js:/elabftw/web/sequence-add.js:ro

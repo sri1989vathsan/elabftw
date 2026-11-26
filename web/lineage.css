@@ -166,3 +166,206 @@
   z-index: 0;
   pointer-events: none;
 }
+
+/* the graph: three or more columns of boxes, the parents grey with their role as subtitle, the entry purple, what was made from it teal */
+#lineageRoot .lineage-graph {
+  overflow-x: auto;
+  padding-bottom: 0.4rem;
+}
+
+#lineageRoot .lineage-edge {
+  fill: none;
+  stroke: var(--secondary-text, #8a93a0);
+  stroke-width: 1.5;
+}
+
+#lineageRoot .lineage-arrow-head {
+  fill: var(--secondary-text, #8a93a0);
+}
+
+#lineageRoot .lineage-box {
+  cursor: pointer;
+  outline: none;
+}
+
+#lineageRoot .lineage-box rect {
+  stroke-width: 2;
+}
+
+#lineageRoot .lineage-box.parent rect {
+  fill: #e6e8eb;
+  stroke: #b8bdc4;
+}
+
+#lineageRoot .lineage-box.current rect {
+  fill: #6f42c1;
+  stroke: #5a32a3;
+}
+
+#lineageRoot .lineage-box.daughter rect {
+  fill: #d4f1ee;
+  stroke: #5fb8b0;
+}
+
+#lineageRoot .lineage-box.removed rect,
+#lineageRoot .lineage-box.hidden rect {
+  fill: #f1f2f4;
+  stroke: #c3c7cc;
+  stroke-dasharray: 5 3;
+}
+
+#lineageRoot .lineage-box-title {
+  fill: #212529;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+#lineageRoot .lineage-box-sub {
+  fill: #5c636a;
+  font-size: 11px;
+}
+
+#lineageRoot .lineage-box.current .lineage-box-title,
+#lineageRoot .lineage-box.current .lineage-box-sub {
+  fill: #fff;
+}
+
+#lineageRoot .lineage-box.removed text,
+#lineageRoot .lineage-box.hidden text {
+  fill: #8b9096;
+  font-style: italic;
+}
+
+#lineageRoot .lineage-box:hover rect,
+#lineageRoot .lineage-box:focus rect,
+#lineageRoot .lineage-box.selected rect {
+  stroke: #1f5fae;
+  stroke-width: 3;
+}
+
+#lineageRoot .lineage-strip {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--lf-line, #d6d9de);
+  border-radius: 0.4rem;
+  font-size: 0.85rem;
+}
+
+#lineageRoot .lineage-strip-title {
+  font-weight: 700;
+}
+
+#lineageRoot .lineage-strip-key {
+  display: inline-block;
+  min-width: 5rem;
+  color: #6c757d;
+}
+
+#lineageRoot .lineage-strip-actions,
+#lineageQueryRoot .lineage-strip-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+#lineageRoot .lineage-bar,
+#lineageQueryRoot .lineage-query-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+#lineageRoot .lineage-add-form {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+#lineageRoot .lineage-add-form input,
+#lineageQueryRoot input[type='search'],
+#lineageQueryRoot .lineage-depth,
+#lineageRoot select,
+#lineageQueryRoot select {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid #c9ccd1;
+  border-radius: 0.3rem;
+  font-size: 0.85rem;
+}
+
+#lineageQueryRoot .lineage-depth {
+  width: 4rem;
+}
+
+#lineageRoot .lineage-add-form .lineage-results {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  min-width: 18rem;
+  max-height: 14rem;
+  overflow: auto;
+  border: 1px solid #c9ccd1;
+  border-radius: 0.3rem;
+  background: var(--bg, #fff);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+}
+
+#lineageRoot .lineage-add-form .lineage-results button {
+  display: block;
+  width: 100%;
+  padding: 0.35rem 0.7rem;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+#lineageRoot .lineage-table,
+#lineageQueryRoot .lineage-table {
+  width: 100%;
+  margin-top: 0.4rem;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+#lineageRoot .lineage-table th,
+#lineageRoot .lineage-table td,
+#lineageQueryRoot .lineage-table th,
+#lineageQueryRoot .lineage-table td {
+  padding: 0.2rem 0.5rem;
+  border-bottom: 1px solid #e3e5e8;
+  text-align: left;
+}
+
+#lineageRoot .lineage-gone td,
+#lineageRoot .lineage-gone a {
+  color: #8b9096;
+  font-style: italic;
+}
+
+#lineageQueryRoot {
+  margin-top: 1rem;
+}
+
+#lineageQueryRoot .lineage-query-title {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #6c757d;
+}
+
+#lineageQueryRoot .lineage-message {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+}
+
+#lineageQueryRoot .lineage-message.error {
+  color: #a61e1e;
+}

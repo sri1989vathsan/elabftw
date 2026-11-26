@@ -1,17 +1,24 @@
 /**
- * The lineage of an entry of the database: its parents (what it was made from), its daughters (what was made from it) and
- * the family tree around it. The data and the changes are in lineage.php.
+ * The Lineage tab of an entry of the database: a graph with its parents on the left (each with the role it plays: backbone, insert, primers, template,
+ * derived from, other), the entry in the middle and what was made from it on the right; a strip with the type, the places and the notes of the box
+ * that was clicked; Add parent / Remove parent; and the list of all the descendants. The data and the changes are in lineage.php, the layout and the
+ * loop check in lineage-graph.js, the query under the graph in lineage-query.js.
  */
 (function () {
   'use strict';
   const holder = document.getElementById('lineageDiv');
   const root = document.getElementById('lineageRoot');
-  if (!holder || !root) {
+  const G = window.LineageGraph;
+  if (!holder || !root || !G) {
     return;
   }
   const entryId = Number(holder.dataset.entry);
   const csrf = holder.dataset.csrf || '';
+  const svgNs = 'http://www.w3.org/2000/svg';
   let data = null;
+  let selected = entryId;
+  let listOpen = false;
+  const detailsCache = {};
 
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -21,6 +28,14 @@
     if (text) {
       node.textContent = text;
     }
+    return node;
+  }
+
+  function svg(tag, attributes) {
+    const node = document.createElementNS(svgNs, tag);
+    Object.keys(attributes || {}).forEach(function (name) {
+      node.setAttribute(name, attributes[name]);
+    });
     return node;
   }
 
@@ -37,12 +52,12 @@
     render();
   }
 
-  async function change(action, child, parent, messageBox) {
+  async function change(action, child, parent, role) {
     const response = await fetch('lineage.php', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf },
-      body: JSON.stringify({ action: action, entry: child, parent: parent }),
+      body: JSON.stringify({ action: action, entry: child, parent: parent, role: role || undefined }),
     });
     if (!response.ok) {
       let message = 'This could not be done (' + response.status + ').';
@@ -51,44 +66,44 @@
       } catch (error) {
         // the message stays generic
       }
-      messageBox.textContent = message;
-      messageBox.className = 'lineage-message error';
-      return;
+      say(message, true);
+      return false;
     }
     await load();
+    return true;
   }
 
-  function chip(node, onRemove) {
-    const holderElement = element('span', 'lineage-chip');
-    const dot = element('span', 'lineage-dot');
-    dot.style.backgroundColor = node.color ? '#' + node.color : '#bdbdbd';
-    const link = element('a', '', node.title);
-    link.href = viewUrl(node.id);
-    holderElement.append(dot, link);
-    if (node.category) {
-      holderElement.append(element('small', 'text-muted', node.category));
+  function say(text, isError) {
+    const box = root.querySelector('.lineage-message');
+    if (box) {
+      box.textContent = text;
+      box.className = 'lineage-message' + (isError ? ' error' : '');
     }
-    if (onRemove) {
-      const remove = element('button', '', '×');
-      remove.type = 'button';
-      remove.title = 'Remove this link';
-      remove.setAttribute('aria-label', 'Remove this link');
-      remove.addEventListener('click', onRemove);
-      holderElement.append(remove);
-    }
-    return holderElement;
   }
 
-  // a search to add an entry as a parent or a daughter
-  function adder(placeholder, onPick) {
-    const wrap = element('span', 'lineage-add');
+  function roleSelect(value) {
+    const select = element('select', 'lineage-role');
+    select.setAttribute('aria-label', 'Role');
+    G.ROLE_ORDER.forEach(function (role) {
+      const option = element('option', '', G.ROLE_LABELS[role]);
+      option.value = role;
+      select.append(option);
+    });
+    select.value = value || 'derived';
+    return select;
+  }
+
+  // a search of the entries of the database, then a role and a button; a loop is not offered
+  function adder(label, makesLoop, onPick) {
+    const wrap = element('div', 'lineage-add-form');
     const input = element('input');
     input.type = 'search';
-    input.placeholder = placeholder;
+    input.placeholder = 'Search the entry...';
     input.autocomplete = 'off';
-    input.setAttribute('aria-label', placeholder);
+    input.setAttribute('aria-label', label);
     const results = element('div', 'lineage-results');
     results.hidden = true;
+    const role = roleSelect('derived');
     let timer = 0;
     input.addEventListener('input', function () {
       window.clearTimeout(timer);
@@ -102,154 +117,222 @@
         const entries = response.ok ? await response.json() : [];
         results.textContent = '';
         entries.filter(function (entry) {
-          return entry.id !== entryId;
+          return !makesLoop(entry.id);
         }).forEach(function (entry) {
           const button = element('button', '', '#' + entry.id + ' ' + entry.title + (entry.category_title ? ' (' + entry.category_title + ')' : ''));
           button.type = 'button';
           button.addEventListener('click', function () {
             results.hidden = true;
             input.value = '';
-            onPick(entry);
+            onPick(entry, role.value);
           });
           results.append(button);
         });
         if (results.children.length === 0) {
-          results.append(element('div', 'p-2 text-muted', 'Nothing found.'));
+          results.append(element('div', 'p-2 text-muted', 'Nothing found (an entry cannot come from its own descendant).'));
         }
         results.hidden = false;
       }, 250);
     });
-    document.addEventListener('click', function (event) {
-      if (!wrap.contains(event.target)) {
-        results.hidden = true;
-      }
-    });
-    wrap.append(input, results);
+    wrap.append(element('span', 'text-muted', label), input, element('span', 'text-muted', 'as'), role, results);
     return wrap;
   }
 
-  // the generation of every entry of the family: parents above (negative), daughters below
-  function generations() {
-    const level = { [entryId]: 0 };
-    const queue = [entryId];
-    while (queue.length > 0) {
-      const current = queue.shift();
-      data.links.forEach(function (link) {
-        const daughter = link[0];
-        const parent = link[1];
-        if (daughter === current && level[parent] === undefined) {
-          level[parent] = level[current] - 1;
-          queue.push(parent);
-        }
-        if (parent === current && level[daughter] === undefined) {
-          level[daughter] = level[current] + 1;
-          queue.push(daughter);
-        }
-      });
+  async function detailsOf(id) {
+    if (!detailsCache[id]) {
+      const response = await fetch('lineage.php?details=' + id, { credentials: 'same-origin' });
+      detailsCache[id] = response.ok ? await response.json() : null;
     }
-    return level;
+    return detailsCache[id];
   }
 
-  function tree() {
-    const level = generations();
-    const rows = {};
-    data.nodes.forEach(function (node) {
-      if (level[node.id] !== undefined) {
-        (rows[level[node.id]] = rows[level[node.id]] || []).push(node);
-      }
-    });
-    const wrap = element('div', 'lineage-tree');
-    const rowsBox = element('div', 'lineage-tree-rows');
-    const boxes = {};
-    Object.keys(rows).map(Number).sort(function (a, b) {
-      return a - b;
-    }).forEach(function (generation) {
-      const row = element('div', 'lineage-generation');
-      rows[generation].forEach(function (node) {
-        const box = element('a', 'lineage-node' + (node.id === entryId ? ' current' : ''));
-        box.href = viewUrl(node.id);
-        const dot = element('span', 'lineage-dot');
-        dot.style.backgroundColor = node.color ? '#' + node.color : '#bdbdbd';
-        box.append(dot, document.createTextNode(node.title));
-        boxes[node.id] = box;
-        row.append(box);
-      });
-      rowsBox.append(row);
-    });
-    const svgNs = 'http://www.w3.org/2000/svg';
-    const lines = document.createElementNS(svgNs, 'svg');
-    lines.setAttribute('class', 'lineage-lines');
-    wrap.append(lines, rowsBox);
-    // the lines are drawn once the boxes have a place: from the bottom of a parent to the top of its daughter
-    window.requestAnimationFrame(function () {
-      const origin = rowsBox.getBoundingClientRect();
-      lines.setAttribute('width', String(rowsBox.scrollWidth));
-      lines.setAttribute('height', String(rowsBox.scrollHeight));
-      data.links.forEach(function (link) {
-        const daughterBox = boxes[link[0]];
-        const parentBox = boxes[link[1]];
-        if (!daughterBox || !parentBox) {
+  function strip() {
+    const box = element('div', 'lineage-strip');
+    const node = data.nodes.find(function (candidate) {
+      return candidate.id === selected;
+    }) || data.entry;
+    if (node.state !== 'ok') {
+      box.append(element('strong', '', node.title));
+      box.append(element('span', 'text-muted', node.state === 'removed' ? ' This entry was deleted; the link is still there.' : ' You have no access to this entry.'));
+    } else {
+      const head = element('div', 'lineage-strip-head');
+      const link = element('a', '', node.title);
+      link.href = viewUrl(node.id);
+      link.className = 'lineage-strip-title';
+      head.append(link, element('span', 'text-muted', ' click the title or double click the box to open it'));
+      box.append(head);
+      const body = element('div', 'lineage-strip-body text-muted', 'Loading...');
+      box.append(body);
+      detailsOf(node.id).then(function (details) {
+        body.textContent = '';
+        if (!details) {
+          body.textContent = 'The details could not be loaded.';
           return;
         }
-        const a = parentBox.getBoundingClientRect();
-        const b = daughterBox.getBoundingClientRect();
-        const x1 = a.left - origin.left + a.width / 2;
-        const y1 = a.bottom - origin.top;
-        const x2 = b.left - origin.left + b.width / 2;
-        const y2 = b.top - origin.top;
-        const middle = (y1 + y2) / 2;
-        const path = document.createElementNS(svgNs, 'path');
-        path.setAttribute('d', 'M' + x1 + ',' + y1 + ' C' + x1 + ',' + middle + ' ' + x2 + ',' + middle + ' ' + x2 + ',' + y2);
-        path.setAttribute('fill', 'none');
-        path.setAttribute('stroke', '#8a93a0');
-        path.setAttribute('stroke-width', '1.6');
-        lines.append(path);
+        [['Type', details.type || '-'], ['Location', details.places.length ? details.places.join('; ') : 'not stored'], ['Notes', details.notes || '-']].forEach(function (pair) {
+          const line = element('div');
+          line.append(element('span', 'lineage-strip-key', pair[0]), document.createTextNode(pair[1]));
+          body.append(line);
+        });
       });
+    }
+    const direct = data.parents.find(function (parent) {
+      return parent.id === node.id;
     });
+    const daughter = data.daughters.find(function (item) {
+      return item.id === node.id;
+    });
+    const actions = element('div', 'lineage-strip-actions');
+    if (direct && data.entry.canWrite) {
+      const role = roleSelect(direct.role);
+      role.addEventListener('change', function () {
+        change('add', entryId, direct.id, role.value);
+      });
+      const remove = element('button', 'btn btn-sm btn-secondary', 'Remove parent');
+      remove.type = 'button';
+      remove.addEventListener('click', function () {
+        selected = entryId;
+        change('remove', entryId, direct.id);
+      });
+      actions.append(element('span', 'text-muted', 'Role'), role, remove);
+    } else if (daughter && (daughter.canWrite || daughter.state !== 'ok')) {
+      const remove = element('button', 'btn btn-sm btn-secondary', 'Remove this link');
+      remove.type = 'button';
+      remove.addEventListener('click', function () {
+        selected = entryId;
+        change('remove', daughter.id, entryId);
+      });
+      actions.append(remove);
+    }
+    box.append(actions);
+    return box;
+  }
+
+  function graph() {
+    const picture = G.layout(data.nodes, data.links, data.roles || {}, entryId);
+    const scroller = element('div', 'lineage-graph');
+    const canvas = svg('svg', { width: picture.width, height: picture.height, viewBox: '0 0 ' + picture.width + ' ' + picture.height, role: 'img', 'aria-label': 'Lineage graph' });
+    canvas.setAttribute('class', 'lineage-svg');
+    const defs = svg('defs');
+    const marker = svg('marker', { id: 'lineageArrow', viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' });
+    marker.append(svg('path', { d: 'M0,0 L10,5 L0,10 z', class: 'lineage-arrow-head' }));
+    defs.append(marker);
+    canvas.append(defs);
+    picture.edges.forEach(function (edge) {
+      const middle = (edge.x1 + edge.x2) / 2;
+      canvas.append(svg('path', { d: 'M' + edge.x1 + ',' + edge.y1 + ' C' + middle + ',' + edge.y1 + ' ' + middle + ',' + edge.y2 + ' ' + edge.x2 + ',' + edge.y2, class: 'lineage-edge', 'marker-end': 'url(#lineageArrow)' }));
+    });
+    picture.boxes.forEach(function (box) {
+      const kind = box.id === entryId ? 'current' : box.node.state !== 'ok' ? box.node.state : box.level < 0 ? 'parent' : 'daughter';
+      const group = svg('g', { class: 'lineage-box ' + kind + (box.id === selected ? ' selected' : ''), tabindex: '0', role: 'button', transform: 'translate(' + box.x + ',' + box.y + ')' });
+      group.append(svg('title'));
+      group.firstChild.textContent = box.node.title + (box.subtitle ? ' (' + box.subtitle + ')' : '') + ' - double click to open';
+      group.append(svg('rect', { width: box.w, height: box.h, rx: 6 }));
+      const title = svg('text', { x: 10, y: 20, class: 'lineage-box-title' });
+      title.textContent = box.node.title.length > 22 ? box.node.title.slice(0, 21) + '…' : box.node.title;
+      const sub = svg('text', { x: 10, y: 36, class: 'lineage-box-sub' });
+      sub.textContent = (box.subtitle || '').length > 26 ? box.subtitle.slice(0, 25) + '…' : box.subtitle;
+      group.append(title, sub);
+      const choose = function () {
+        selected = box.id;
+        render();
+      };
+      group.addEventListener('click', choose);
+      group.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          choose();
+        }
+      });
+      group.addEventListener('dblclick', function () {
+        if (box.node.state === 'ok') {
+          window.location.href = viewUrl(box.id);
+        }
+      });
+      canvas.append(group);
+    });
+    scroller.append(canvas);
+    return scroller;
+  }
+
+  function descendantsList() {
+    const wrap = element('div', 'lineage-list');
+    if (data.descendants.length === 0) {
+      wrap.append(element('p', 'text-muted mb-1', 'Nothing was made from this entry.'));
+      return wrap;
+    }
+    const table = element('table', 'lineage-table');
+    const head = element('tr');
+    ['Generation', 'Entry', 'Module'].forEach(function (name) {
+      head.append(element('th', '', name));
+    });
+    table.append(head);
+    data.descendants.forEach(function (item) {
+      const row = element('tr', item.state === 'ok' ? '' : 'lineage-gone');
+      row.append(element('td', '', String(item.depth)));
+      const cell = element('td');
+      cell.style.paddingLeft = 0.5 + (item.depth - 1) * 1.1 + 'rem';
+      if (item.state === 'ok') {
+        const link = element('a', '', item.title);
+        link.href = viewUrl(item.id);
+        cell.append(link);
+      } else {
+        cell.append(document.createTextNode(item.title));
+      }
+      row.append(cell, element('td', 'text-muted', item.category));
+      table.append(row);
+    });
+    wrap.append(table);
+    if (data.descendantsTruncated) {
+      wrap.append(element('p', 'text-muted mb-1', 'Only the first ' + data.descendants.length + ' are listed.'));
+    }
     return wrap;
   }
 
   function render() {
     root.textContent = '';
     const canWrite = data.entry.canWrite;
-    const columns = element('div', 'lineage-columns');
-    const message = element('p', 'lineage-message');
-
-    const parents = element('div', 'lineage-column');
-    parents.append(element('h4', '', 'Parents: what it was made from'));
-    data.parents.forEach(function (node) {
-      parents.append(chip(node, canWrite ? function () {
-        change('remove', entryId, node.id, message);
-      } : null));
-    });
-    if (data.parents.length === 0) {
-      parents.append(element('p', 'text-muted mb-1', 'No parent.'));
-    }
-    if (canWrite) {
-      parents.append(adder('Add a parent...', function (entry) {
-        change('add', entryId, entry.id, message);
+    const bar = element('div', 'lineage-bar');
+    const form = element('div', 'lineage-form');
+    const open = function (label, makesLoop, child) {
+      form.textContent = '';
+      form.append(adder(label, makesLoop, function (entry, role) {
+        const done = child ? change('add', entry.id, entryId, role) : change('add', entryId, entry.id, role);
+        return done;
       }));
-    }
-
-    const daughters = element('div', 'lineage-column');
-    daughters.append(element('h4', '', 'Daughters: what was made from it'));
-    data.daughters.forEach(function (node) {
-      daughters.append(chip(node, node.canWrite ? function () {
-        change('remove', node.id, entryId, message);
-      } : null));
-    });
-    if (data.daughters.length === 0) {
-      daughters.append(element('p', 'text-muted mb-1', 'No daughter.'));
+    };
+    if (canWrite) {
+      const add = element('button', 'btn btn-sm btn-secondary', 'Add parent');
+      add.type = 'button';
+      add.addEventListener('click', function () {
+        open('Parent:', function (id) {
+          return id === entryId || G.wouldCycle(data.links, entryId, id);
+        }, false);
+      });
+      bar.append(add);
     }
     // a daughter is edited, not this entry: the server checks that the requester can edit it
-    daughters.append(adder('Add a daughter...', function (entry) {
-      change('add', entry.id, entryId, message);
-    }));
-
-    columns.append(parents, daughters);
-    root.append(columns, message);
-    if (data.nodes.length > 1) {
-      root.append(element('h4', 'mt-3', 'Family tree'), tree());
+    const addChild = element('button', 'btn btn-sm btn-secondary', 'Add daughter');
+    addChild.type = 'button';
+    addChild.addEventListener('click', function () {
+      open('Daughter:', function (id) {
+        return id === entryId || G.wouldCycle(data.links, id, entryId);
+      }, true);
+    });
+    const list = element('button', 'btn btn-sm btn-secondary', listOpen ? 'Hide the list' : 'All descendants as a list');
+    list.type = 'button';
+    list.addEventListener('click', function () {
+      listOpen = !listOpen;
+      render();
+    });
+    bar.append(addChild, list);
+    const message = element('p', 'lineage-message');
+    root.append(graph(), strip(), bar, form, message);
+    if (data.parents.length === 0) {
+      root.append(element('p', 'text-muted mb-1', 'No parent yet: use Add parent to say what this entry was made from.'));
+    }
+    if (listOpen) {
+      root.append(descendantsList());
     }
   }
 
