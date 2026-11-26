@@ -8050,8 +8050,9 @@ body.html-tool-workspace-open:not(.html-tool-workspace-is-maximized) .inline-spr
 }
 
 /* The scroll bars of the sheets in the text are thin and quiet, like the one of the popup, instead of the thick system bars */
-/* The library lays the scrolling box out as inline-block, which left a strip of 8.6 px (the text line's descender) under every sheet in the text */
-.elabftw-spreadsheet-readonly-grid .jss_content {
+/* The library lays the scrolling box out as inline-block, which left a strip of 8.6 px (the text line's descender) under every sheet on the view page.
+   Only there, not in the edit overlay (same host class): it sizes itself from the box's natural width, a block box is as wide as the page and never overflows */
+.elabftw-spreadsheet-readonly-view:not(.elabftw-spreadsheet-editor-overlay) .elabftw-spreadsheet-readonly-grid .jss_content {
   display: block;
 }
 
