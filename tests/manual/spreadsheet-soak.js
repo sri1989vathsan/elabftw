@@ -55,6 +55,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'fx-clamp-whole-lines');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'mindmap-long-title');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'static-sheet-look');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'paste-source-look');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
@@ -4328,6 +4329,41 @@ async function spreadsheetSoak(options = {}) {
       }
       note('padding-fit');
       await verify('padding-fit: final', true);
+    },
+    // A table pasted from Excel/Sheets/Word (tight source rows of 20 px, padding 0, its own 11 pt font) gets the look of a new
+    // sheet: padding at all four sides, rows tall enough for the padded text, the sheet's font size; a cell sized on purpose
+    // (20 pt) keeps its size and bold stays.
+    async 'paste-source-look'() {
+      const reference = await createTable('paste-look reference', { rows: 3, cols: 1 });
+      if (!reference) return;
+      const refCell = (await live(reference)).querySelector('.jss_worksheet tbody td[data-x="0"][data-y="0"]');
+      const refFont = parseFloat(getComputedStyle(refCell).fontSize);
+      const refHeight = Math.round(refCell.getBoundingClientRect().height);
+      layoutDirty = true;
+      const before = new Set(api.snapshot(false).map(snap => snap.uid));
+      const cell = (v, extra = '') => `<td style="padding:0;height:20px;font-size:11pt;${extra}">${v}</td>`;
+      const html = `<table style="border-collapse:collapse"><tbody><tr style="height:20px">${cell('Item', 'font-weight:bold')}${cell('Amount')}</tr><tr style="height:20px">${cell('20% EC encoding hybridization buffer')}${cell('big', 'font-size:20pt')}</tr><tr style="height:20px">${cell('Urea')}${cell('12.6g')}</tr></tbody></table>`;
+      editor.selection.select(editor.getBody(), true); editor.selection.collapse(false);
+      const dt = new DataTransfer(); dt.setData('text/html', html); dt.setData('text/plain', 'Item\tAmount\n20% EC encoding hybridization buffer\tbig\nUrea\t12.6g');
+      editor.getDoc().dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      await sleep(1200);
+      const added = api.snapshot(true).filter(snap => !before.has(snap.uid));
+      if (added.length !== 1) { fail(`an external paste made ${added.length} spreadsheets, expected 1`); return; }
+      models.set(added[0].uid, { label: 'paste source look', grid: [['Item', 'Amount'], ['20% EC encoding hybridization buffer', 'big'], ['Urea', '12.6g']], plate: false });
+      const root = await live(added[0].uid);
+      await sleep(800);
+      for (const td of root.querySelectorAll('.jss_worksheet tbody td[data-x][data-y]')) {
+        const cs = getComputedStyle(td); const where = `cell ${td.dataset.x},${td.dataset.y}`;
+        for (const side of ['Left', 'Right', 'Top', 'Bottom']) if (parseFloat(cs['padding' + side]) < 8) fail(`${where} padding-${side.toLowerCase()} is ${cs['padding' + side]}, less than 8 px`);
+        if (td.getBoundingClientRect().height < refHeight - 1) fail(`${where} is ${Math.round(td.getBoundingClientRect().height)} px tall, shorter than a new sheet's ${refHeight} px row`);
+        const isBig = td.textContent.trim() === 'big';
+        const font = parseFloat(cs.fontSize);
+        if (isBig ? font <= refFont + 2 : Math.abs(font - refFont) > 0.5) fail(`${where} font is ${font} px (a new sheet's is ${refFont} px${isBig ? ', the deliberate 20 pt cell should stay larger' : ''})`);
+      }
+      const bold = root.querySelector('.jss_worksheet tbody td[data-x="0"][data-y="0"]');
+      if (parseInt(getComputedStyle(bold).fontWeight, 10) < 600) fail('the bold source cell lost its bold');
+      note('paste-source-look');
+      await verify('paste-source-look: final', true);
     },
     // A sheet whose formula and format bars are open, scrolled out of reach (so another sheet is the active one) and back, shows no
     // blank band where those bars were: its bars are there (a live grid), or there is no gap above the grid at all.

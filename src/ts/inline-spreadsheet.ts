@@ -2071,6 +2071,36 @@ function getClipboardRichTextStyles(html: string, data: AOA): CellStyles | undef
   return Object.keys(cellStyles).length > 0 ? cellStyles : undefined;
 }
 
+/**
+ * The font size most cells of a pasted external table share is the source application's default (Excel 11 pt, Sheets 10 pt,
+ * Word 10 pt), not a size the person chose: it is dropped so the sheet keeps its own default size. A cell whose size
+ * differs from the common one was sized on purpose and keeps it. Bold, italic and colours are untouched.
+ */
+function dropDefaultFontSize(cellStyles: CellStyles, rows: AOA): void {
+  const sizeOf = (style: string | undefined): string => {
+    const parsed = document.createElement('span').style;
+    parsed.cssText = style ?? '';
+    return parsed.fontSize.trim().toLowerCase();
+  };
+  const counts = new Map<string, number>();
+  rows.forEach((row, rowIndex) => row.forEach((_value, colIndex) => {
+    const size = sizeOf(cellStyles[`${colLabel(colIndex)}${rowIndex + 1}`]);
+    counts.set(size, (counts.get(size) ?? 0) + 1);
+  }));
+  const common = Array.from(counts.entries()).sort((left, right) => right[1] - left[1])[0]?.[0];
+  if (common === undefined) return;
+  Object.keys(cellStyles).forEach(cellName => {
+    const parsed = document.createElement('span').style;
+    parsed.cssText = cellStyles[cellName];
+    const size = parsed.fontSize.trim().toLowerCase();
+    // a cell at the common size takes the sheet's default size; any other size was set on purpose
+    if (size === '' || size !== common) return;
+    parsed.removeProperty('font-size');
+    const remaining = sanitizeStyle(parsed.cssText, PRESERVED_STYLE_PROPERTIES);
+    if (remaining) cellStyles[cellName] = remaining; else delete cellStyles[cellName];
+  });
+}
+
 function parseClipboardHtmlTable(html: string): ClipboardTable | null {
   if (!html.trim()) return null;
   const clipboardDocument = new DOMParser().parseFromString(html, 'text/html');
@@ -2091,7 +2121,9 @@ function parseClipboardHtmlTable(html: string): ClipboardTable | null {
     const rowHeight = Number.parseFloat(tableRow.style.height);
     // 34 px is the grid library's own default row height, not a height the person chose (see
     // JSS_DEFAULT_ROW_HEIGHT): reading it back as one made every row look resized.
-    if (Number.isFinite(rowHeight) && Math.round(rowHeight) !== JSS_DEFAULT_ROW_HEIGHT) {
+    // Only a spreadsheet copied from this editor carries row heights worth keeping: Excel/Sheets/Word rows are as tall
+    // as their tight source cells (about 20 px), which clipped the cell padding of the pasted sheet.
+    if (isFormulaSpreadsheet && Number.isFinite(rowHeight) && Math.round(rowHeight) !== JSS_DEFAULT_ROW_HEIGHT) {
       rowHeights[String(rowIndex)] = Math.max(
         MIN_DATA_ROW_HEIGHT,
         Math.min(MAX_DATA_ROW_HEIGHT, Math.round(rowHeight)),
@@ -2133,6 +2165,7 @@ function parseClipboardHtmlTable(html: string): ClipboardTable | null {
       colIndex += colSpan;
     });
   });
+  if (!isFormulaSpreadsheet) dropDefaultFontSize(cellStyles, rows);
   const fontFamilies = new Map<string, { count: number; value: string }>();
   Object.values(cellStyles).forEach(cellStyle => {
     const parsedStyle = document.createElement('span').style;
