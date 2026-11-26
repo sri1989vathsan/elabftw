@@ -15,7 +15,7 @@ window.parent.postMessage({ elabftw: 1, type: 'insert-table', caption: 'Master m
 | `type` | what it carries | what the entry gets |
 |---|---|---|
 | `insert-plate` | `plateSize` (6, 12, 24, 48, 96 or 384), `caption?`, `wells: { A1: { label?, group?, color? }, ... }`, `groups?: [{ name, color }]`, `table?: { columns: string[], rows: { A1: string[] } }` | a well plate with coloured wells, its legend and, when given, its plate table |
-| `insert-table` | `caption?`, `columns: string[]`, `rows: (string \| number)[][]` | a spreadsheet with a header row |
+| `insert-table` | `caption?`, `columns: string[]`, `rows: (string \| number)[][]` | a grid spreadsheet (letters across the top, numbers down the side) whose first row is the bold header |
 | `insert-text` | `text` (blank lines start a new paragraph) | paragraphs of plain text |
 
 Limits: a message is ignored above 1 MB, text above 100 000 characters is cut, a table has at most 399 rows.
@@ -109,7 +109,7 @@ user and only for enabled tools; anything else in that PATCH, such as the name o
 | `text` | `text` (blank line = new paragraph) | paragraphs |
 | `keyvalue` | `columns?` (default `Name`, `Value`), `rows: [key, value][]`, `caption?` | a two-column spreadsheet (the reaction setup) |
 | `step` | `number`, `text`, `lines?: string[]` | a numbered list item that starts at `number` (Step 4 is "4.") |
-| `table` | `caption?`, `columns`, `rows` | a spreadsheet with a header row (component lists, an "Eppendorf A" block with its total) |
+| `table` | `caption?`, `columns`, `rows` | a grid spreadsheet whose first row is the bold header (component lists, an "Eppendorf A" block with its total) |
 | `plate` | the fields of `insert-plate` (`plateSize`, `wells`, `groups`, `table`, `caption`) | a well plate with a colour per group and its legend |
 
 At most 200 blocks; the strings, tables and plates keep the limits of `insert-table` and `insert-plate`; unknown blocks are dropped, and a message with nothing usable inserts nothing.
