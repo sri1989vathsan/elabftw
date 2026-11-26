@@ -9,7 +9,10 @@ declare(strict_types=1);
 
 namespace {
     require __DIR__ . '/../../web/lineage-graph.inc.php';
+    require __DIR__ . '/../../web/lineage-entity.inc.php';
 
+    use function Elabftw\Elabftw\lineageKind;
+    use function Elabftw\Elabftw\lineageKindNow;
     use function Elabftw\Elabftw\lineageReach;
     use function Elabftw\Elabftw\lineageRole;
     use function Elabftw\Elabftw\lineageWouldCycle;
@@ -43,6 +46,13 @@ namespace {
     // data that already has a loop (1 -> 2 -> 1) does not hang the search
     $loop = array(1 => array(2), 2 => array(1));
     $check('a loop already in the data ends', lineageReach(fn(int $id): array => $loop[$id] ?? array(), 1, 10, 100)['depths'] === array(2 => 1));
+
+    // the kinds of entries (experiments and resources have a lineage too, in lineage_entity_links)
+    $check('no kind, or an empty one, is the Database', lineageKind(null) === 'inventory' && lineageKind('') === 'inventory');
+    $check('experiments and items are kinds', lineageKind('experiments') === 'experiments' && lineageKind(' items ') === 'items');
+    $check('an unknown kind or a non-string is refused (no other table is ever read)', lineageKind('users') === null && lineageKind('experiments_templates') === null && lineageKind(7) === 'inventory');
+    $check('every kind names its tables and its page', array_keys(\Elabftw\Elabftw\LINEAGE_KINDS) === array('inventory', 'experiments', 'items') && \Elabftw\Elabftw\LINEAGE_KINDS['items']['page'] === 'database.php');
+    $check('the kind of the request starts as the Database and is set once', lineageKindNow() === 'inventory' && lineageKindNow('items') === 'items' && lineageKindNow() === 'items');
 
     echo $fail === 0 ? "ALL PASS\n" : "$fail FAILED\n";
     exit($fail === 0 ? 0 : 1);

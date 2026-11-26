@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Elabftw\Elabftw;
 
 use Elabftw\Enums\AccessType;
+use Elabftw\Exceptions\ForbiddenException;
 use Elabftw\Models\Changelog;
 use Elabftw\Models\Inventory;
 use Elabftw\Params\ContentParams;
@@ -55,6 +56,7 @@ use function sprintf;
  */
 require_once __DIR__ . '/app/init.inc.php';
 require_once __DIR__ . '/lineage-graph.inc.php';
+require_once __DIR__ . '/lineage-entity.inc.php';
 
 const GENERATIONS = 2;
 const MAX_NODES = 40;
@@ -62,6 +64,15 @@ const LIST_GENERATIONS = 10;
 const LIST_MAX = 100;
 
 header('Content-Type: application/json; charset=utf-8');
+
+// the kind of entries: the Database (default), "experiments" or "items" (resources); the same on GET and on POST (?kind=)
+$kind = lineageKind($_GET['kind'] ?? null);
+if ($kind === null) {
+    http_response_code(400);
+    echo json_encode(array('error' => 'Invalid kind.'));
+    exit;
+}
+lineageKindNow($kind);
 
 function respond(int $status, array $body): never
 {
@@ -75,6 +86,16 @@ function respond(int $status, array $body): never
  */
 function neighbours(Db $db, int $id, bool $up): array
 {
+    if (lineageKindNow() !== 'inventory') {
+        // experiments and resources: the explicit links of lineage_entity_links, of this kind only
+        $req = $db->prepare($up
+            ? 'SELECT parent_id FROM lineage_entity_links WHERE kind = :kind AND child_id = :id'
+            : 'SELECT child_id FROM lineage_entity_links WHERE kind = :kind AND parent_id = :id');
+        $req->bindValue(':kind', lineageKindNow());
+        $req->bindValue(':id', $id, PDO::PARAM_INT);
+        $db->execute($req);
+        return array_map('intval', $req->fetchAll(PDO::FETCH_COLUMN));
+    }
     $sql = $up
         ? 'SELECT link_id AS other FROM inventory2inventory WHERE item_id = :id'
         : 'SELECT item_id AS other FROM inventory2inventory WHERE link_id = :id';
@@ -91,6 +112,10 @@ function neighbours(Db $db, int $id, bool $up): array
  */
 function describe(App $App, int $id): ?array
 {
+    if (lineageKindNow() !== 'inventory') {
+        $node = lineageEntityNode(Db::getConnection(), $App, lineageKindNow(), $id);
+        return $node['state'] === 'ok' ? $node : null;
+    }
     try {
         $Entry = new Inventory($App->Users, $id);
         $data = $Entry->readOne();
@@ -126,6 +151,9 @@ function classify(Db $db, App $App, int $id): array
     if (isset($cache[$id])) {
         return $cache[$id];
     }
+    if (lineageKindNow() !== 'inventory') {
+        return $cache[$id] = lineageEntityNode($db, $App, lineageKindNow(), $id);
+    }
     $req = $db->prepare('SELECT state FROM inventory WHERE id = :id');
     $req->bindValue(':id', $id, PDO::PARAM_INT);
     $db->execute($req);
@@ -144,6 +172,13 @@ function classify(Db $db, App $App, int $id): array
  */
 function details(Db $db, App $App, int $id): array
 {
+    if (lineageKindNow() !== 'inventory') {
+        $node = lineageEntityNode($db, $App, lineageKindNow(), $id);
+        if ($node['state'] !== 'ok') {
+            throw new ForbiddenException();
+        }
+        return lineageEntityDetails($db, lineageKindNow(), $node);
+    }
     $Entry = new Inventory($App->Users, $id);
     $data = $Entry->readOne();
     $req = $db->prepare('SELECT storage_id, position, comment FROM containers2inventory WHERE item_id = :id ORDER BY is_primary DESC, id LIMIT 5');
@@ -205,18 +240,28 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $child = (int) ($payload['entry'] ?? 0);
     $parent = (int) ($payload['parent'] ?? 0);
     $action = (string) ($payload['action'] ?? '');
-    $role = lineageRole($payload['role'] ?? null);
+    // roles are for the Database (backbone, insert...); experiments and resources have plain "derived from" links
+    $role = $kind === 'inventory' ? lineageRole($payload['role'] ?? null) : null;
     if ($child <= 0 || $parent <= 0 || $child === $parent || !in_array($action, array('add', 'remove'), true)
-        || (isset($payload['role']) && $payload['role'] !== '' && $role === null)) {
+        || ($kind === 'inventory' && isset($payload['role']) && $payload['role'] !== '' && $role === null)) {
         respond(400, array('error' => 'Invalid link.'));
     }
     try {
-        $Child = new Inventory($App->Users, $child);
+        $Child = lineageModel($kind, $App->Users, $child);
         $Child->readOne();
         $Child->canOrExplode(AccessType::Write);
         // a parent is read to be added; to remove one it may be gone or unreadable (a link to a removed entry has to be removable)
         if ($action === 'add') {
-            new Inventory($App->Users, $parent)->readOne();
+            if ($kind === 'inventory') {
+                new Inventory($App->Users, $parent)->readOne();
+            } elseif (lineageEntityNode($pdo, $App, $kind, $parent)['state'] !== 'ok') {
+                // same kind only: the id is looked up in the table of this kind
+                throw new ForbiddenException();
+            }
+        }
+        // a locked experiment or resource keeps its links
+        if ($kind !== 'inventory' && $Child->isReadOnly) {
+            throw new ForbiddenException();
         }
     } catch (Throwable) {
         respond(403, array('error' => 'You cannot edit this entry.'));
@@ -226,20 +271,35 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         if (lineageWouldCycle(static fn(int $id): array => neighbours($pdo, $id, false), $child, $parent)) {
             respond(422, array('error' => 'This would make an entry come from its own descendant.'));
         }
-        $exists = $pdo->prepare('SELECT COUNT(*) FROM inventory2inventory WHERE item_id = :child AND link_id = :parent');
+        $exists = $pdo->prepare($kind === 'inventory'
+            ? 'SELECT COUNT(*) FROM inventory2inventory WHERE item_id = :child AND link_id = :parent'
+            : 'SELECT COUNT(*) FROM lineage_entity_links WHERE kind = :kind AND child_id = :child AND parent_id = :parent');
+        if ($kind !== 'inventory') {
+            $exists->bindValue(':kind', $kind);
+        }
         $exists->bindValue(':child', $child, PDO::PARAM_INT);
         $exists->bindValue(':parent', $parent, PDO::PARAM_INT);
         $pdo->execute($exists);
         $isNew = (int) $exists->fetchColumn() === 0;
-        $req = $pdo->prepare('INSERT IGNORE INTO inventory2inventory (item_id, link_id) VALUES (:child, :parent)');
+        $req = $pdo->prepare($kind === 'inventory'
+            ? 'INSERT IGNORE INTO inventory2inventory (item_id, link_id) VALUES (:child, :parent)'
+            : 'INSERT IGNORE INTO lineage_entity_links (kind, child_id, parent_id, created_by) VALUES (:kind, :child, :parent, :user)');
     } else {
-        $req = $pdo->prepare('DELETE FROM inventory2inventory WHERE item_id = :child AND link_id = :parent');
+        $req = $pdo->prepare($kind === 'inventory'
+            ? 'DELETE FROM inventory2inventory WHERE item_id = :child AND link_id = :parent'
+            : 'DELETE FROM lineage_entity_links WHERE kind = :kind AND child_id = :child AND parent_id = :parent');
+    }
+    if ($kind !== 'inventory') {
+        $req->bindValue(':kind', $kind);
+        if ($action === 'add') {
+            $req->bindValue(':user', (int) $App->Users->userData['userid'], PDO::PARAM_INT);
+        }
     }
     $req->bindValue(':child', $child, PDO::PARAM_INT);
     $req->bindValue(':parent', $parent, PDO::PARAM_INT);
     $pdo->execute($req);
     // the role: a new link starts clean (no row left from an older one), a given role is written (or cleared for "derived"), no role leaves it as it was
-    if ($action === 'remove' || ($isNew ?? false) || $role !== null) {
+    if ($kind === 'inventory' && ($action === 'remove' || ($isNew ?? false) || $role !== null)) {
         $clear = $pdo->prepare('DELETE FROM lineage_link_roles WHERE child_id = :child AND parent_id = :parent');
         $clear->bindValue(':child', $child, PDO::PARAM_INT);
         $clear->bindValue(':parent', $parent, PDO::PARAM_INT);
@@ -308,7 +368,7 @@ $collect(false);
 // the role of every link of the graph, "derived" where nothing was written
 $roles = array();
 $children = array_values(array_unique(array_map(static fn(array $link): int => $link[0], $links)));
-if ($children !== array()) {
+if ($children !== array() && $kind === 'inventory') {
     $req = $pdo->prepare('SELECT child_id, parent_id, role FROM lineage_link_roles WHERE child_id IN (' . implode(',', array_map('intval', $children)) . ')');
     $pdo->execute($req);
     foreach ($req->fetchAll() as $row) {
