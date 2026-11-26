@@ -2107,6 +2107,10 @@ function dropDefaultFontSize(cellStyles: CellStyles, rows: AOA): void {
   });
 }
 
+/** Marks the HTML table a copy inside one of our grids puts on the clipboard: its sizes and row heights are the sheet's own, not a source application's. */
+const GRID_COPY_ATTRIBUTE = 'data-elabftw-grid-copy';
+const GRID_COPY_TABLE_OPEN = `<table ${GRID_COPY_ATTRIBUTE}="1"><tbody>`;
+
 function parseClipboardHtmlTable(html: string): ClipboardTable | null {
   if (!html.trim()) return null;
   const clipboardDocument = new DOMParser().parseFromString(html, 'text/html');
@@ -2118,6 +2122,8 @@ function parseClipboardHtmlTable(html: string): ClipboardTable | null {
   const rowHeights: RowHeights = {};
   const styleRules = getClipboardStyleRules(clipboardDocument);
   const isFormulaSpreadsheet = table.classList.contains('elabftw-spreadsheet');
+  // a range copied inside one of our grids keeps its row heights and font sizes like a whole sheet copied from the editor
+  const isOwnCopy = isFormulaSpreadsheet || table.hasAttribute(GRID_COPY_ATTRIBUTE);
   Array.from(table.rows).forEach(tableRow => {
     const sourceCells = Array.from(tableRow.cells).filter(cell => (
       !isFormulaSpreadsheet || !cell.classList.contains('spreadsheet-coordinate')
@@ -2129,7 +2135,7 @@ function parseClipboardHtmlTable(html: string): ClipboardTable | null {
     // JSS_DEFAULT_ROW_HEIGHT): reading it back as one made every row look resized.
     // Only a spreadsheet copied from this editor carries row heights worth keeping: Excel/Sheets/Word rows are as tall
     // as their tight source cells (about 20 px), which clipped the cell padding of the pasted sheet.
-    if (isFormulaSpreadsheet && Number.isFinite(rowHeight) && Math.round(rowHeight) !== JSS_DEFAULT_ROW_HEIGHT) {
+    if (isOwnCopy && Number.isFinite(rowHeight) && Math.round(rowHeight) !== JSS_DEFAULT_ROW_HEIGHT) {
       rowHeights[String(rowIndex)] = Math.max(
         MIN_DATA_ROW_HEIGHT,
         Math.min(MAX_DATA_ROW_HEIGHT, Math.round(rowHeight)),
@@ -2171,7 +2177,7 @@ function parseClipboardHtmlTable(html: string): ClipboardTable | null {
       colIndex += colSpan;
     });
   });
-  if (!isFormulaSpreadsheet) dropDefaultFontSize(cellStyles, rows);
+  if (!isOwnCopy) dropDefaultFontSize(cellStyles, rows);
   const fontFamilies = new Map<string, { count: number; value: string }>();
   Object.values(cellStyles).forEach(cellStyle => {
     const parsedStyle = document.createElement('span').style;
@@ -7214,7 +7220,7 @@ export function openSpreadsheetModal(
       event.preventDefault();
       event.stopImmediatePropagation();
       event.clipboardData.setData('text/plain', textRows.join('\n'));
-      event.clipboardData.setData('text/html', `<table><tbody>${htmlRows.join('')}</tbody></table>`);
+      event.clipboardData.setData('text/html', `${GRID_COPY_TABLE_OPEN}${htmlRows.join('')}</tbody></table>`);
       if (cutCopy) cutCopy.done = true;
     };
 
@@ -9019,7 +9025,7 @@ export function buildReadOnlySpreadsheetHost(
       }).join('\t');
     });
     const plain = textRows.join('\n');
-    const html = `<table><tbody>${htmlRows.join('')}</tbody></table>`;
+    const html = `${GRID_COPY_TABLE_OPEN}${htmlRows.join('')}</tbody></table>`;
     const writePlain = (): void => { navigator.clipboard?.writeText(plain)?.catch(() => {}); };
     if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
       writePlain();
@@ -9636,7 +9642,7 @@ export function buildReadOnlySpreadsheetHost(
     event.stopImmediatePropagation();
     event.clipboardData.setData('text/plain', textRows.join('\n'));
     // With the cells' formatting, like a selection copied from the full editor.
-    event.clipboardData.setData('text/html', `<table><tbody>${htmlRows.join('')}</tbody></table>`);
+    event.clipboardData.setData('text/html', `${GRID_COPY_TABLE_OPEN}${htmlRows.join('')}</tbody></table>`);
     if (cutCopy) cutCopy.done = true;
   };
   sheetContainer.addEventListener('copy', onInlineCopy, true);
