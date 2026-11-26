@@ -113,8 +113,11 @@
         return;
       }
       timer = window.setTimeout(async function () {
-        const response = await fetch('api/v2/inventory?limit=10&q=' + encodeURIComponent(term), { credentials: 'same-origin' });
-        const entries = response.ok ? await response.json() : [];
+        // registry-links.php finds the entries of the lab Database and the ones of the user that are not registered yet (my entries), which the list API hides
+        const response = await fetch('registry-links.php?search=' + encodeURIComponent(term), { credentials: 'same-origin' });
+        const entries = response.ok ? ((await response.json()).entries || []).map(function (entry) {
+          return { id: Number(entry.id), title: entry.title, category_title: entry.module };
+        }) : [];
         results.textContent = '';
         entries.filter(function (entry) {
           return !makesLoop(entry.id);
