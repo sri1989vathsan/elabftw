@@ -4612,6 +4612,50 @@ async function spreadsheetSoak(options = {}) {
       document.getElementById('htmlToolClose').click();
       await verify('html-tool-insert-explicit: final', true);
     },
+    // Transfection calculator, "Insert in eLabFTW": the Prep Summary goes in as one spreadsheet per results table, header row first (bold), the cells as shown
+    // (empty cells where a label spans columns), the caption keeping the 10% excess note. The messages are the ones the tool sends (see
+    // transfection-prep-insert-check.js, which checks the tool side statically and the List view + / - buttons); here the driver relays them.
+    async 'transfection-prep-insert'() {
+      const driver = await openBridgeDriver();
+      if (!driver) { note('skipped-no-bridge-driver-tool'); return; }
+      const frame = () => document.getElementById('htmlToolIframe');
+      let counter = 0;
+      const send = (type, payload) => frame().contentWindow.postMessage({ drive: 1, id: `soak-prep-${++counter}`, type, payload }, '*');
+      const tables = () => tinymce.activeEditor.getBody().querySelectorAll('table.elabftw-spreadsheet');
+      const tablesAtStart = tables().length;
+      context = 'transfection-prep-insert';
+      const note10 = '(volumes include 10% excess)';
+      const offers = [
+        { type: 'insert-table', caption: `Prep summary - Master tube A ${note10}`, columns: ['MASTER TUBE A - Lipofectamine 3000 mix', '', 'Total +10% (µL)'], rows: [['Lipofectamine 3000', '', '12.3'], ['Opti-MEM', '', '456.7'], ['Tube A total', '', '469.0']] },
+        { type: 'insert-table', caption: `Prep summary ${note10}`, columns: ['Condition / Component', 'Wells', 'Per well (µL)', 'Sub-total (µL)'], rows: [['GFP plasmid', '4', '', ''], ['Reference: 2.5 µg DNA/well', '', '', ''], ['P3000 Reagent', '', '5.0', '22.0'], ['Empty vector', '6', '', '']] },
+      ];
+      for (let round = 1; round <= 2; round++) {
+        const before = tables().length;
+        offers.forEach(offer => send(offer.type, offer));
+        await sleep(1500);
+        const bar = document.getElementById('htmlToolInsertBar');
+        const items = bar ? bar.querySelectorAll('.html-tool-insert-item').length : 0;
+        if (!bar || bar.hidden || items !== 2) { dataLoss.push({ context, where: 'bridge', problem: `round ${round}: ${items} offers in the bar, wanted 2` }); continue; }
+        if (tables().length !== before) dataLoss.push({ context, where: 'editor', problem: `round ${round}: the text changed before Insert at cursor was pressed` });
+        for (let k = 0; k < 2; k++) {
+          const count = tables().length;
+          document.getElementById('htmlToolInsertBar')?.querySelector('[data-action="insert"]')?.click();
+          for (let i = 0; i < 80 && tables().length === count; i++) await sleep(250);
+          await sleep(600);
+        }
+        const added = [...tables()].slice(before);
+        if (added.length !== 2) { dataLoss.push({ context, where: 'editor', problem: `round ${round}: ${added.length} spreadsheets inserted, wanted 2` }); continue; }
+        const texts = added.map(t => t.textContent.replace(/\s+/g, ' '));
+        ['Lipofectamine 3000', 'Tube A total', '469.0'].forEach(word => { if (!texts.some(text => text.includes(word))) dataLoss.push({ context, where: 'editor', problem: `round ${round}: "${word}" missing from the inserted spreadsheets` }); });
+        ['Condition / Component', 'Reference: 2.5', 'Empty vector', '22.0'].forEach(word => { if (!texts.some(text => text.includes(word))) dataLoss.push({ context, where: 'editor', problem: `round ${round}: "${word}" missing from the inserted spreadsheets` }); });
+        const bold = added.map(t => { try { const d = JSON.parse(decodeURIComponent(escape(atob(t.getAttribute('data-spreadsheet'))))); return /font-weight:\s*(700|bold)/i.test((d.cellStyles || {}).A1 || ''); } catch (e) { return false; } });
+        if (!bold.every(Boolean)) dataLoss.push({ context, where: 'editor', problem: `round ${round}: the header row (A1) is not bold` });
+      }
+      for (let i = 0; i < 20 && tables().length > tablesAtStart; i++) { tinymce.activeEditor.undoManager.undo(); await sleep(600); }
+      if (tables().length !== tablesAtStart) dataLoss.push({ context, where: 'editor', problem: 'Undo did not take the inserted spreadsheets away' });
+      document.getElementById('htmlToolClose').click();
+      await verify('transfection-prep-insert: final', true);
+    },
     // A protocol a tool inserts (insert-protocol) must hold only real spreadsheets: no plain <table>, every one with its stored data, so that the view page
     // draws it like the grid that replaces it on the first click.
     async 'html-tool-protocol-tables'() {
