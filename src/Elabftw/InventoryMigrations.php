@@ -74,6 +74,7 @@ final class InventoryMigrations
         'inv_008_twin_steps_group_id.sql',
         'inv_009_inventory_search_index.sql',
         'inv_010_user_scope_inventory.sql',
+        'inv_011_lineage_roles.sql',
     );
 
     /**
