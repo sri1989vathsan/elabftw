@@ -20,11 +20,12 @@
     "area": "Settings",
     "featured": true,
     "title": "HTML tools: a switch, and bundled tools you enable yourself",
-    "summary": "Sysadmins turn HTML tools on in Administration. qPCR, Lentivirus and Transfection are installed switched off.",
+    "summary": "Sysadmins turn HTML tools on in Administration. qPCR, Lentivirus, Transfection and a Lab Calculator are installed switched off.",
     "details": [
       "The switch in Administration, HTML tools is off by default; off hides the tools from everybody and refuses their addresses.",
       "Download a tool's HTML with the arrow to read it first, then tick Enabled. Nobody else sees a tool that is off.",
-      "Lentivirus has editable plasmid amounts per well; Transfection takes any number of plasmids. Both go into what you insert."
+      "Lentivirus has editable plasmid amounts per well; Transfection takes any number of plasmids. Both go into what you insert.",
+      "The Lab Calculator does conversions, dilutions, molarity, Beer-Lambert and passaging; Pick sends a result to your text."
     ],
     "image": "guide-html-tools-admin.jpg",
     "imageAlt": "The HTML tools tab of the administration page with the three bundled tools, each with a Download button and an Enabled box, switched off"
