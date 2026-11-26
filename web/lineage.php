@@ -214,8 +214,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $Child = new Inventory($App->Users, $child);
         $Child->readOne();
         $Child->canOrExplode(AccessType::Write);
-        $Parent = new Inventory($App->Users, $parent);
-        $Parent->readOne();
+        // a parent is read to be added; to remove one it may be gone or unreadable (a link to a removed entry has to be removable)
+        if ($action === 'add') {
+            new Inventory($App->Users, $parent)->readOne();
+        }
     } catch (Throwable) {
         respond(403, array('error' => 'You cannot edit this entry.'));
     }
