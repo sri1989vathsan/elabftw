@@ -12590,6 +12590,8 @@ $not-sheet-view: ":not([data-spreadsheet*='\"plateView\":\"sheet\"']):not([data-
     margin: 8px 0;
     max-width: 100%;
     overflow-x: auto;
+    // 40 px for the grid's bar of buttons above, and the 3 px the grid keeps under its rows for its scroll bar (reserveRoomForHorizontalScrollbar)
+    padding-bottom: 3px;
     padding-top: 40px;
     scrollbar-width: thin;
     width: fit-content;
