@@ -60,7 +60,11 @@
   const t = i18next.t.bind(i18next);
   const notify = new AppNotification();
 
-  const HOUR = 48;
+  // the height of an hour of the grid: by default the grid fits the working hours (the rest of the day is reached by scrolling), the + and -
+  // buttons change it, and the choice is kept per account in this browser
+  const ZOOM_KEY = 'elabftw-calendar-page-zoom';
+  const MIN_HOUR = 24;
+  const MAX_HOUR = 192;
   const SNAP = 15;
   // what the page remembers is kept per eLabFTW account (two people can use one browser)
   const account = (key: string): string => `${key}:${core.currentUserid ?? 0}`;
@@ -100,7 +104,34 @@
     }
   }
 
+  function savedZoom(): number | null {
+    try {
+      const value = Number(window.localStorage.getItem(account(ZOOM_KEY)));
+      return Number.isFinite(value) && value >= MIN_HOUR && value <= MAX_HOUR ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
   let view: View = savedView();
+  // pixels per hour chosen with the buttons (null: fit the working hours), and the height of the window the grid is measured against
+  let zoom: number | null = savedZoom();
+  let windowHeight = typeof window === 'undefined' ? 900 : window.innerHeight;
+  $: fitHour = Math.min(MAX_HOUR, Math.max(MIN_HOUR, (windowHeight * 0.68 - 2) / Math.max(1, prefs.end - prefs.start)));
+  $: HOUR = zoom ?? fitHour;
+
+  // zooming keeps the hour at the top of the grid where it is
+  async function setZoom(next: number | null): Promise<void> {
+    const before = HOUR;
+    const topHour = gridEl ? gridEl.scrollTop / before : 0;
+    zoom = next === null ? null : Math.min(MAX_HOUR, Math.max(MIN_HOUR, Math.round(next)));
+    try {
+      if (zoom === null) window.localStorage.removeItem(account(ZOOM_KEY));
+      else window.localStorage.setItem(account(ZOOM_KEY), String(zoom));
+    } catch { /* the zoom is then just not remembered */ }
+    await tick();
+    if (gridEl) gridEl.scrollTop = topHour * HOUR;
+  }
   let cursor = startOfDay(new Date());
   let tasks: CalEvent[] = [];
   let external: CalEvent[] = [];
@@ -240,48 +271,30 @@
   // an event that fills whole days (from midnight to midnight: holidays, birthdays) is not a block of the grid but a strip above it
   // the blocks stay in the lane they have while one is dragged (laying them out again around the dragged block made it, and its
   // neighbours, jump sideways as soon as it touched another one): only the dragged block takes its new time
-  $: columns = view === 'month' ? [] : days.map(day => layoutDay(day, undragged, drag));
+  $: columns = view === 'month' ? [] : days.map(day => layoutDay(day, undragged, drag, HOUR));
   $: allDayRows = view === 'month' ? [] : days.map(day => events.filter(event => isAllDay(event) && event.start.getTime() < day.getTime() + DAY_MS && event.end.getTime() > day.getTime()));
   $: hasAllDay = allDayRows.some(list => list.length > 0);
   $: byDay = view === 'month' ? groupByDay(events, days) : new Map<string, CalEvent[]>();
   $: title = periodLabel(view, cursor, days);
-  // the hours shown: the working hours, longer when an event of these days is outside them
-  $: hourSpan = ((): { first: number; last: number } => {
-    let first = prefs.start;
-    let last = prefs.end;
-    if (view !== 'month') {
-      for (const event of undragged) {
-        if (isAllDay(event)) continue;
-        for (const day of days) {
-          const from = day.getTime();
-          const to = from + DAY_MS;
-          if (event.start.getTime() < to && event.end.getTime() > from) {
-            first = Math.min(first, Math.floor((Math.max(event.start.getTime(), from) - from) / 3600000));
-            last = Math.max(last, Math.ceil((Math.min(event.end.getTime(), to) - from) / 3600000));
-          }
-        }
-      }
-    }
-    return { first: Math.max(0, first), last: Math.min(24, Math.max(last, first + 1)) };
-  })();
+  // the whole day is in the grid (the working hours are where it starts, the rest is reached by scrolling)
+  const hourSpan = { first: 0, last: 24 };
   $: hours = Array.from({ length: hourSpan.last - hourSpan.first }, (_, index) => hourSpan.first + index);
   $: nowTop = (now.getHours() + now.getMinutes() / 60 - hourSpan.first) * HOUR;
   $: if (view !== 'month' && gridEl && scrolledFor !== rangeKey) {
     scrolledFor = rangeKey;
-    const todayShown = days.some(day => sameDay(day, now));
-    gridEl.scrollTop = Math.max(0, ((todayShown ? now.getHours() - 1 : prefs.start) - hourSpan.first) * HOUR);
+    gridEl.scrollTop = Math.max(0, prefs.start * HOUR);
   }
   $: try { window.localStorage.setItem(account(VIEW_KEY), view); saveUserPref(account(VIEW_KEY), view); } catch { /* the view is then just not remembered */ }
 
-  function layoutDay(day: Date, list: CalEvent[], current: typeof drag): Placed[] {
+  function layoutDay(day: Date, list: CalEvent[], current: typeof drag, hourPx: number): Placed[] {
     const timed = list.filter(event => !isAllDay(event));
-    const base = place(timed, day, hourSpan.first);
+    const base = place(timed, day, hourSpan.first, hourPx);
     if (!current) return base;
     const original = base.find(item => item.key === current.key);
     const moved = timed.find(event => event.key === current.key);
     const rest = base.filter(item => item.key !== current.key);
     if (!moved) return rest;
-    const placed = place([applyDrag(moved, current)], day, hourSpan.first)[0];
+    const placed = place([applyDrag(moved, current)], day, hourSpan.first, hourPx)[0];
     if (!placed) return rest;
     return [...rest, original ? { ...placed, lane: original.lane, lanes: original.lanes } : placed];
   }
@@ -314,7 +327,7 @@
   }
 
   // The events of one day side by side where they overlap: a lane per overlapping event, the width shared by the lanes of the cluster.
-  function place(list: CalEvent[], day: Date, firstHour = 0): Placed[] {
+  function place(list: CalEvent[], day: Date, firstHour: number, hourPx: number): Placed[] {
     const from = day.getTime();
     const to = from + DAY_MS;
     const items = list
@@ -342,8 +355,8 @@
         laneEnds[lane] = end;
       }
       clusterEnd = Math.max(clusterEnd, end);
-      const top = (start - from) / 3600000 * HOUR - firstHour * HOUR;
-      const height = Math.max(20, (end - start) / 3600000 * HOUR - 2);
+      const top = (start - from) / 3600000 * hourPx - firstHour * hourPx;
+      const height = Math.max(20, (end - start) / 3600000 * hourPx - 2);
       cluster.push({ ...event, top, height, lane, lanes: 1 });
     }
     flush();
@@ -654,7 +667,7 @@
   }
 </script>
 
-<svelte:window on:click={closeMenu} on:keydown={event => { if (event.key === 'Escape') { menuOpen = false; jumpOpen = false; newTask = null; } }} />
+<svelte:window bind:innerHeight={windowHeight} on:click={closeMenu} on:keydown={event => { if (event.key === 'Escape') { menuOpen = false; jumpOpen = false; newTask = null; } }} />
 
 <div class='cal-page'>
   <div class='cal-toolbar'>
@@ -683,6 +696,13 @@
       </div>
     </div>
     <div class='cal-right'>
+      {#if view !== 'month'}
+        <div class='cal-zoom btn-group' role='group' aria-label={t('Zoom')}>
+          <button type='button' class='btn btn-ghost btn-sm' data-cal-zoom='out' aria-label={t('Zoom out')} title={t('Zoom out')} disabled={HOUR <= MIN_HOUR} on:click={() => setZoom(HOUR / 1.25)}><i class='fas fa-magnifying-glass-minus' aria-hidden='true'></i></button>
+          <button type='button' class='btn btn-ghost btn-sm' data-cal-zoom='reset' aria-label={t('Fit the working hours')} title={t('Fit the working hours')} disabled={zoom === null} on:click={() => setZoom(null)}><i class='fas fa-arrows-up-down' aria-hidden='true'></i></button>
+          <button type='button' class='btn btn-ghost btn-sm' data-cal-zoom='in' aria-label={t('Zoom in')} title={t('Zoom in')} disabled={HOUR >= MAX_HOUR} on:click={() => setZoom(HOUR * 1.25)}><i class='fas fa-magnifying-glass-plus' aria-hidden='true'></i></button>
+        </div>
+      {/if}
     <div class='cal-views' role='group' aria-label={t('View')}>
       {#each ['day', 'week', 'month'] as mode (mode)}
         <button type='button' class='btn btn-sm' class:btn-primary={view === mode} class:btn-ghost={view !== mode} aria-pressed={view === mode} on:click={() => { view = mode as View; }}>
@@ -810,7 +830,7 @@
         {/each}
       </div>
     {/if}
-    <div class='cal-grid' bind:this={gridEl}>
+    <div class='cal-grid' data-cal-grid bind:this={gridEl}>
       <div class='cal-body' style='height:{HOUR * hours.length}px'>
         <div class='cal-hours'>
           {#each hours as hour (hour)}
