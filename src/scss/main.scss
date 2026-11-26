@@ -8055,6 +8055,10 @@ body.html-tool-workspace-open:not(.html-tool-workspace-is-maximized) .inline-spr
 .elabftw-spreadsheet-readonly-view:not(.elabftw-spreadsheet-editor-overlay) .elabftw-spreadsheet-readonly-grid .jss_content {
   display: block;
 }
+/* In the edit overlay the box stays inline-block (see above): top alignment takes away the same descender strip without making the box page-wide */
+.elabftw-spreadsheet-editor-overlay .elabftw-spreadsheet-readonly-grid .jss_content {
+  vertical-align: top;
+}
 
 .elabftw-spreadsheet-readonly-grid .jss_content {
   scrollbar-color: color-mix(in srgb, currentColor 35%, transparent) transparent;
