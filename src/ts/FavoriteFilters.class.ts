@@ -337,12 +337,13 @@ export default class FavoriteFilters extends SidePanel {
     // experiments, resources, templates and folders, rather than everyone
     // on the team.
     params.set('scope', '1');
-    applyScopeParams(params);
 
     const textFilter = document.querySelector<HTMLInputElement>('[data-favorite-filter-text]')?.value.trim();
     if (textFilter) {
       params.set('q', textFilter);
     }
+    // After the base scope above, not next to it: a request that already covers the whole team stays as it is (see applyScopeParams)
+    applyScopeParams(params);
 
     const categories = Array.from(
       document.querySelectorAll<HTMLInputElement>(
@@ -853,8 +854,8 @@ export default class FavoriteFilters extends SidePanel {
     // Default to the current user's own items (Scope::User), matching
     // getFilterParams() above.
     const params = new URLSearchParams({ limit: String(GROUPED_SEARCH_PER_GROUP_LIMIT), scope: '1' });
-    applyScopeParams(params);
     if (query) params.set('fastq', query);
+    applyScopeParams(params);
     try {
       const results = await this.cachedGetJson<FavoriteFilterResult[]>(`${entityType}?${params.toString()}`, signal);
       return { heading, target, results: Array.isArray(results) ? results : [] };
