@@ -12546,21 +12546,76 @@ input.wp-group-color[type='color'] {
   width: min(94vw, 900px);
 }
 
+/* data-spreadsheet is stored as base64 of the JSON, so a plate saved as a spreadsheet ("plateView":"sheet", what Convert to well
+   plate makes) is told from a compact plate by the base64 of that text at its three possible alignments (and by the plain text, for
+   markup that was never encoded). Without the base64 forms every plate was dressed as a compact plate before the first click. */
+$not-sheet-view: ":not([data-spreadsheet*='\"plateView\":\"sheet\"']):not([data-spreadsheet*='InBsYXRlVmlldyI6InNoZWV0']):not([data-spreadsheet*='bGF0ZVZpZXciOiJzaGVl']):not([data-spreadsheet*='cGxhdGVWaWV3Ijoic2hlZXQi'])";
+
 /* On a view page a well plate is first sent as a plain table and swapped for the compact plate once the page's
    script runs. Until then the table is replaced by an empty plate of the same size (round empty wells, drawn with a
    background), so the page neither shows a spreadsheet that then turns into a plate nor jumps when the plate arrives.
    (Printing is unaffected, and a plate saved as a spreadsheet stays visible.) The sizes follow wellSize() in
    well-plate-view.ts: plates up to 96 wells are as wide as the 96-well plate, a 384-well plate has 21 px wells. */
 @media screen {
-  #body_view table.elabftw-spreadsheet[data-spreadsheet-style='well-plate']:not([data-spreadsheet*='"plateView":"sheet"']) {
+  #body_view table.elabftw-spreadsheet[data-spreadsheet-style='well-plate']#{$not-sheet-view} {
     visibility: hidden;
+  }
+
+  /* The static table of a sheet on a view page is drawn like the grid that replaces it on the first click (buildReadOnlySpreadsheetHost),
+     so the swap does not change fonts, padding, gutter, header or sizes: 16 px text with line height 1, 8 px padding, fixed layout with the
+     saved column widths, light grey coordinate cells in normal weight, a 33 px letter row, cell text that wraps inside its cell.
+     Per-cell inline styles (colours, bold, alignment, sizes) still win. Screen only: the printed page keeps its own table. */
+  #body_view table.elabftw-spreadsheet:not([data-spreadsheet-style='notebook']) {
+    font-size: 16px;
+    table-layout: fixed;
+
+    td,
+    th {
+      box-sizing: border-box;
+      line-height: 1;
+      min-width: 0;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      padding: 8px;
+      text-align: left;
+      vertical-align: middle;
+      white-space: pre-wrap;
+    }
+
+    // the grid's own cell colours (white, and a light grey on every second row), not the page's tint showing through
+    td:not([data-formula]) {
+      background-color: #fff;
+    }
+
+    tr:nth-child(even) > td:not([data-formula]) {
+      background-color: #f6f7f8;
+    }
+
+    .spreadsheet-coordinate {
+      background-color: #f3f3f3;
+      color: inherit;
+      font-size: inherit;
+      font-weight: 400;
+      text-align: center;
+    }
+
+    > thead > tr > .spreadsheet-coordinate {
+      height: 33px !important; /* stylelint-disable-line declaration-no-important */
+      line-height: 1.2;
+      padding: 0 8px !important; /* stylelint-disable-line declaration-no-important */
+    }
+
+    // the corner cell (the grid's select-all) keeps its text on the left
+    > thead > tr > .spreadsheet-coordinate:first-child {
+      text-align: left;
+    }
   }
 
   // wells, rows, columns, well size in px
   $plate-placeholders: (6, 2, 3, 156), (12, 3, 4, 116), (24, 4, 6, 76), (48, 6, 8, 56), (96, 8, 12, 36), (384, 16, 24, 21);
 
   @each $wells, $rows, $cols, $size in $plate-placeholders {
-    #body_view table.elabftw-spreadsheet[data-spreadsheet-style='well-plate'][data-well-plate='#{$wells}']:not([data-spreadsheet*='"plateView":"sheet"']) {
+    #body_view table.elabftw-spreadsheet[data-spreadsheet-style='well-plate'][data-well-plate='#{$wells}']#{$not-sheet-view} {
       background-clip: content-box;
       background-image: radial-gradient(circle at center, transparent calc(#{$size * 0.5}px - 2px), rgba(128, 128, 128, 0.55) calc(#{$size * 0.5}px - 1px), rgba(128, 128, 128, 0.55) #{$size * 0.5}px, transparent calc(#{$size * 0.5}px + 0.5px));
       background-origin: content-box;
