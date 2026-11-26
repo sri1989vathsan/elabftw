@@ -31,6 +31,8 @@
   <div class='p-3'>
     <h3 class='mb-3'><i class='fas fa-magnifying-glass mr-2'></i>{{ 'Search'|trans }}{{ guide.info('guide-search-filters', 'Search') }}</h3>
 
+    {% include 'favorite-scope.html' %}
+
     <label for='favoriteFilterText' class='sr-only'>{{ 'Text'|trans }}</label>
     {# One row: the search box and, at its end, two small icon buttons (Filters and Manage); their panels open under the row. #}
     <div class='d-flex align-items-center mb-2 favorite-filter-toolbar'>

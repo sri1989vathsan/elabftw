@@ -10,6 +10,7 @@ import { confirmLeaveEditing, escapeHTML, isEditingEntity, reloadElements } from
 import { notify } from './notify';
 import { buildStepBody, PM_TASK_ITEMS_EVENT, pmItemKey, type PmTaskItems } from './pm-task-items';
 import SidePanel from './SidePanel.class';
+import { applyScopeParams, bindScope, fillPeople } from './favorite-scope';
 
 // Set by ProjectManagementBoard.svelte while a task's detail dialog is open,
 // so this panel's search results can offer a "Link to task" button the same
@@ -95,6 +96,7 @@ export default class FavoriteFilters extends SidePanel {
   constructor() {
     super('favorites');
     this.panelId = 'favoritesPanel';
+    bindScope(() => this.apply());
     const textFilter = document.querySelector<HTMLInputElement>('[data-favorite-filter-text]');
     if (textFilter && !textFilter.dataset.favoriteFilterReady) {
       textFilter.addEventListener('keydown', (event: KeyboardEvent) => {
@@ -201,7 +203,7 @@ export default class FavoriteFilters extends SidePanel {
 
   show(): void {
     super.show();
-    void this.loadOwnerOptions();
+    void this.loadOwnerOptions().then(fillPeople);
     if (!this.resultsLoaded) void this.loadResults();
   }
 
