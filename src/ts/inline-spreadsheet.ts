@@ -11988,6 +11988,7 @@ export function activateLazySpreadsheetViews(root: ParentNode): void {
   // Reported as a section filter/print selection hiding regular text
   // correctly but still showing spreadsheet tables from other sections.
   const FILTER_HIDDEN_CLASS = 'toc-section-filter-hidden';
+  const STATIC_FRAME_CLASS = 'elabftw-static-sheet-frame';
   // A well plate on a view page can be shown as the compact plate or as a spreadsheet; the switch rebuilds the host
   // in the other form. Nothing is saved, and printing follows what is shown (the registered data says which).
   const buildViewHost = (extracted: SpreadsheetData, mode: 'plate' | 'sheet', initialSelection?: { col: number; row: number }): { host: HTMLElement; destroy: () => void } => {
@@ -12031,11 +12032,13 @@ export function activateLazySpreadsheetViews(root: ParentNode): void {
     // already mounted, or removed from the page in the meantime
     if (!(el instanceof HTMLTableElement) || !el.isConnected || mounting.has(el)) return;
     const html = el.outerHTML;
-    const heightBefore = el.getBoundingClientRect().height;
+    // a sheet is shown in a frame (see the end of this function) that scrolls sideways and keeps the room of the grid's bar: it is the frame that the grid replaces
+    const standIn: HTMLElement = el.parentElement?.classList.contains(STATIC_FRAME_CLASS) ? el.parentElement : el;
+    const heightBefore = standIn.getBoundingClientRect().height;
     const extractedForView = extractFromTable(el);
     const compactPlate = extractedForView.kind === 'well-plate' && extractedForView.plateView !== 'sheet';
     const { host, destroy } = buildViewHost(extractedForView, compactPlate ? 'plate' : 'sheet');
-    host.classList.toggle(FILTER_HIDDEN_CLASS, el.classList.contains(FILTER_HIDDEN_CLASS));
+    host.classList.toggle(FILTER_HIDDEN_CLASS, standIn.classList.contains(FILTER_HIDDEN_CLASS));
     savedHtml.set(host, html);
     destroyers.set(host, destroy);
     if (compactPlate) {
@@ -12051,15 +12054,15 @@ export function activateLazySpreadsheetViews(root: ParentNode): void {
     const wrapper = document.createElement('div');
     wrapper.style.position = 'relative';
     // the section filter of the table of contents hides top-level elements: it is the wrapper that stands in the text now
-    wrapper.classList.toggle(FILTER_HIDDEN_CLASS, el.classList.contains(FILTER_HIDDEN_CLASS));
+    wrapper.classList.toggle(FILTER_HIDDEN_CLASS, standIn.classList.contains(FILTER_HIDDEN_CLASS));
     host.classList.remove(FILTER_HIDDEN_CLASS);
     // the wrapper stands in for the table in the layout (same margins), and keeps standing for the grid afterwards, so the grid
     // is not moved in the page once it is built
-    const tableStyle = getComputedStyle(el);
+    const tableStyle = getComputedStyle(standIn);
     wrapper.style.margin = `${tableStyle.marginTop} ${tableStyle.marginRight} ${tableStyle.marginBottom} ${tableStyle.marginLeft}`;
-    el.replaceWith(wrapper);
-    el.style.margin = '0';
-    wrapper.append(el, host);
+    standIn.replaceWith(wrapper);
+    standIn.style.margin = '0';
+    wrapper.append(standIn, host);
     Object.assign(host.style, { position: 'absolute', left: '0', right: '0', top: '0', visibility: 'hidden', margin: '0' });
     if (heightBefore > 0) host.style.minHeight = `${Math.round(heightBefore)}px`;
     let revealed = false;
@@ -12069,7 +12072,7 @@ export function activateLazySpreadsheetViews(root: ParentNode): void {
       ['position', 'left', 'right', 'top', 'visibility'].forEach(name => host.style.removeProperty(name));
       // The table of contents links to a spreadsheet by id; keep it across the swap.
       const tableId = el.id;
-      el.remove();
+      standIn.remove();
       if (tableId) wrapper.id = tableId;
       mounting.delete(el);
       // Select the pressed cell now, not while the grid is built: the library's own press handler runs after this one's and
@@ -12104,6 +12107,17 @@ export function activateLazySpreadsheetViews(root: ParentNode): void {
   // Compact well plates are built at once.
   tables.forEach(table => {
     if (table.dataset.spreadsheetStyle === 'well-plate' && extractFromTable(table).plateView !== 'sheet') mountTable(table);
+  });
+  // Every other sheet is put in a frame that looks like the grid's: it scrolls sideways when the saved column widths are wider than the
+  // page, and it keeps the room of the grid's bar above the table, so that the first click changes neither the look nor the layout.
+  tables.forEach(table => {
+    if (!table.isConnected || table.dataset.spreadsheetStyle === 'notebook' || table.dataset.spreadsheetStyle === 'well-plate' && extractFromTable(table).plateView !== 'sheet') return;
+    if (table.parentElement?.classList.contains(STATIC_FRAME_CLASS)) return;
+    const frame = document.createElement('div');
+    frame.className = STATIC_FRAME_CLASS;
+    frame.classList.toggle(FILTER_HIDDEN_CLASS, table.classList.contains(FILTER_HIDDEN_CLASS));
+    table.replaceWith(frame);
+    frame.append(table);
   });
 }
 

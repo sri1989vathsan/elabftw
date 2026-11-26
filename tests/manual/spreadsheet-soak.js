@@ -3685,6 +3685,25 @@ async function spreadsheetSoak(options = {}) {
           if (ths.textAlign !== 'center') bad.push(`letters ${ths.textAlign}`);
           if (bad.length) dataLoss.push({ context, table, problem: `${label}: ${bad.join('; ')}` });
         }
+        // the frame that the view code puts around a saved sheet: a table wider than the page keeps its saved width and the frame scrolls,
+        // and the frame keeps the 40 px of the grid's bar of buttons above the table
+        const narrow = document.createElement('div');
+        narrow.style.cssText = 'width:150px;';
+        const frame = document.createElement('div');
+        frame.className = 'elabftw-static-sheet-frame';
+        host.append(narrow);
+        narrow.append(frame);
+        const wide = sheet.cloneNode(true);
+        frame.append(wide);
+        await sleep(100);
+        const fs = getComputedStyle(frame);
+        const bad = [];
+        if (Math.abs(wide.getBoundingClientRect().width - 232) > 1) bad.push(`wide table squeezed to ${wide.getBoundingClientRect().width} px (saved 232)`);
+        if (!(frame.scrollWidth > frame.clientWidth + 3)) bad.push('the frame does not scroll sideways');
+        if (frame.getBoundingClientRect().width > 151) bad.push(`the frame is ${frame.getBoundingClientRect().width} px wide in a 150 px page`);
+        if (fs.paddingTop !== '40px') bad.push(`bar room ${fs.paddingTop}`);
+        if (Math.abs((wide.getBoundingClientRect().top - frame.getBoundingClientRect().top) - 40) > 1) bad.push('the table does not start 40 px below the frame top');
+        if (bad.length) dataLoss.push({ context, table: 'static sheet look', problem: `framed wide sheet: ${bad.join('; ')}` });
       } finally { host.remove(); }
     },
     async 'viewport-equals-table-width'() {
