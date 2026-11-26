@@ -238,7 +238,9 @@
   $: usedProjects = [...new Set([...tasks.map(task => task.project ?? 0), ...hiddenProjects])]
     .sort((a, b) => (a === 0 ? 1 : b === 0 ? -1 : projectName(a).localeCompare(projectName(b))));
   // an event that fills whole days (from midnight to midnight: holidays, birthdays) is not a block of the grid but a strip above it
-  $: columns = view === 'month' ? [] : days.map(day => place(events.filter(event => !isAllDay(event)), day, hourSpan.first));
+  // the blocks stay in the lane they have while one is dragged (laying them out again around the dragged block made it, and its
+  // neighbours, jump sideways as soon as it touched another one): only the dragged block takes its new time
+  $: columns = view === 'month' ? [] : days.map(day => layoutDay(day, undragged, drag));
   $: allDayRows = view === 'month' ? [] : days.map(day => events.filter(event => isAllDay(event) && event.start.getTime() < day.getTime() + DAY_MS && event.end.getTime() > day.getTime()));
   $: hasAllDay = allDayRows.some(list => list.length > 0);
   $: byDay = view === 'month' ? groupByDay(events, days) : new Map<string, CalEvent[]>();
@@ -270,6 +272,19 @@
     gridEl.scrollTop = Math.max(0, ((todayShown ? now.getHours() - 1 : prefs.start) - hourSpan.first) * HOUR);
   }
   $: try { window.localStorage.setItem(account(VIEW_KEY), view); saveUserPref(account(VIEW_KEY), view); } catch { /* the view is then just not remembered */ }
+
+  function layoutDay(day: Date, list: CalEvent[], current: typeof drag): Placed[] {
+    const timed = list.filter(event => !isAllDay(event));
+    const base = place(timed, day, hourSpan.first);
+    if (!current) return base;
+    const original = base.find(item => item.key === current.key);
+    const moved = timed.find(event => event.key === current.key);
+    const rest = base.filter(item => item.key !== current.key);
+    if (!moved) return rest;
+    const placed = place([applyDrag(moved, current)], day, hourSpan.first)[0];
+    if (!placed) return rest;
+    return [...rest, original ? { ...placed, lane: original.lane, lanes: original.lanes } : placed];
+  }
 
   function applyDrag(event: CalEvent, current: typeof drag): CalEvent {
     return current && current.key === event.key ? { ...event, start: current.start, end: current.end } : event;
@@ -1351,7 +1366,8 @@
   .cal-resize {
     bottom: 0;
     cursor: ns-resize;
-    height: 0.4rem;
+    /* a grip that is easy to hit (a missed grip moves the task instead), but never most of a short block */
+    height: min(11px, 40%);
     left: 0;
     position: absolute;
     right: 0;
