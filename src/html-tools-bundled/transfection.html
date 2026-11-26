@@ -136,7 +136,10 @@ header .hdr-sub { font-size: 11px; color: var(--fg3); }
 }
 .field-row select:focus, .field-row input:focus { border-color: var(--accent); }
 
-.plasmid-table { width: 100%; border-collapse: collapse; margin: 6px 0 4px; }
+.plasmid-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 6px 0 4px; }
+.plasmid-table td > div { min-width: 0; }
+.plasmid-table td > div > input { flex: 1 1 0; min-width: 0; }
+.plasmid-table .stock-btn { padding: 1px 3px; }
 .plasmid-table th { font-size: 10px; font-weight: 600; color: var(--fg3); text-align: left; padding: 2px 4px; }
 .plasmid-table td { padding: 2px 3px; }
 .plasmid-table input {
@@ -674,6 +677,7 @@ function renderConditions() {
         ${vesselHintHtml}
         ${ratioHtml}
         <table class="plasmid-table">
+          <colgroup><col style="width:44px"><col><col style="width:62px"><col style="width:56px"><col style="width:26px"></colgroup>
           <tr><th>Plasmid</th><th>Name</th><th>ng/µL</th><th>%</th><th></th></tr>
           ${cond.plasmids.map((p, i) => `
           <tr>
