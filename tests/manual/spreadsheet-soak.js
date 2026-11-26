@@ -63,6 +63,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'search-scope');
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'lineage-roles-and-query');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'lineage-experiments-resources');
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
   const editor = tinymce.activeEditor;
@@ -1475,6 +1476,54 @@ async function spreadsheetSoak(options = {}) {
         for (const id of ids) await call('DELETE', `api/v2/inventory/${id}`).catch(() => {});
       }
       note('lineage-roles-and-query');
+    },
+    // Lineage of experiments and resources (inventory branch only; skipped where lineage.php does not know the kinds, e.g. the orders stack): parents
+    // added by hand show on both ends, a loop and a parent that is no entry of the kind are refused, a deleted parent is a "removed" node, and a
+    // parent with many daughters keeps the graph capped. API only; lineage-entity-check.js is the page-level version with two users.
+    async 'lineage-experiments-resources'() {
+      const table = 'lineage experiments and resources';
+      context = 'lineage-experiments-resources';
+      const csrf = document.querySelector('meta[name=csrf-token]').content;
+      const call = async (method, path, body) => {
+        const r = await fetch(path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf }, body: body ? JSON.stringify(body) : null });
+        let json = null; try { json = await r.json(); } catch (e) { /* no body */ }
+        return { status: r.status, loc: r.headers.get('Location'), json };
+      };
+      if ((await call('GET', 'lineage.php?kind=users&entry=1')).status !== 400) { note('lineage-experiments-resources (skipped: no lineage of experiments here)'); return; }
+      const made = [];
+      const problem = text => dataLoss.push({ context, table, problem: text });
+      try {
+        const make = async (name, title) => {
+          const r = await call('POST', `api/v2/${name}`, { title });
+          const id = Number(String(r.loc).split('/').pop());
+          if (id) made.push([name, id]);
+          return id;
+        };
+        for (const [name, kind] of [['experiments', 'experiments'], ['items', 'items']]) {
+          const [a, b, c] = [await make(name, 'SOAKLIN-E a'), await make(name, 'SOAKLIN-E b'), await make(name, 'SOAKLIN-E c')];
+          const link = (child, parent) => call('POST', `lineage.php?kind=${kind}`, { action: 'add', entry: child, parent });
+          const get = async id => (await call('GET', `lineage.php?kind=${kind}&entry=${id}`)).json || {};
+          await link(b, a); await link(c, b);
+          const gb = await get(b);
+          if (!(gb.parents || []).some(p => p.id === a) || !(gb.daughters || []).some(d => d.id === c)) problem(`${kind}: a link is not on both ends`);
+          if (((gb.parents || [])[0] || {}).role !== 'derived') problem(`${kind}: a link has a role other than "derived"`);
+          if ((await link(a, c)).status !== 422) problem(`${kind}: a loop was not refused`);
+          if ((await link(a, a)).status !== 400) problem(`${kind}: a link to itself was not refused`);
+          if ((await link(c, 987654321)).status !== 403) problem(`${kind}: a parent that is no entry of the kind was not refused`);
+          if (((await get(a)).descendants || []).map(d => d.depth).join() !== '1,2') problem(`${kind}: the descendants list has no generations`);
+          await call('DELETE', `api/v2/${name}/${b}`);
+          const after = await get(c);
+          if (!(after.nodes || []).some(n => n.id === b && n.state === 'removed')) problem(`${kind}: a deleted parent is not a removed node`);
+          if ((await call('POST', `lineage.php?kind=${kind}`, { action: 'remove', entry: c, parent: b })).status !== 200) problem(`${kind}: the link to a removed parent could not be removed`);
+          // many daughters: the graph is capped
+          for (let i = 0; i < 45; i++) { const k = await make(name, `SOAKLIN-E leaf ${i}`); await link(k, a); }
+          const big = await get(a);
+          if ((big.nodes || []).length > 40 || (big.descendants || []).length < 40) problem(`${kind}: ${(big.nodes || []).length} boxes for 45 daughters (cap 40)`);
+        }
+      } finally {
+        for (const [name, id] of made) await call('DELETE', `api/v2/${name}/${id}`).catch(() => {});
+      }
+      note('lineage-experiments-resources');
     },
     async 'plate-day'() {
       const uid = await createTable('96-well plate', { plate: 96 });
