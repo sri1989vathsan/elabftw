@@ -332,7 +332,8 @@
     const to = from + DAY_MS;
     const items = list
       .filter(event => event.start.getTime() < to && event.end.getTime() > from)
-      .sort((a, b) => a.start.getTime() - b.start.getTime() || b.end.getTime() - a.end.getTime());
+      // Same start: a stable order by key (task-2 before task-10), never by end or length, so resizing a task cannot swap it with its neighbour.
+      .sort((a, b) => a.start.getTime() - b.start.getTime() || a.key.localeCompare(b.key, undefined, { numeric: true }));
     const out: Placed[] = [];
     let cluster: Placed[] = [];
     let laneEnds: number[] = [];
