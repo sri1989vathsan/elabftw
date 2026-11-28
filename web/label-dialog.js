@@ -87,16 +87,21 @@
     box.append(preview);
     // margins (mm) dragged in the preview for this label; null = those of the format
     let edited = null;
+    // free placement (label-layout.php): each text a box dragged anywhere in the preview; off = the stacked lines of before
+    const freeState = { on: false, boxes: [], formats: [], body: null, target: null };
     const customLabel = element('label', 'd-block');
     customLabel.append(element('span', 'd-block small text-muted', entry.generic ? 'Text of the label (one line each, up to 8). Write {name} where a value changes: it becomes an input' : 'Extra text on the label (optional, one line each)'));
     const custom = element('textarea', 'form-control form-control-sm');
     custom.rows = entry.generic ? 5 : 3;
     custom.maxLength = entry.generic ? 1000 : 400;
     customLabel.append(custom);
+    const customField = custom;
     // mixed styles inside one line: select a piece of the text and click B, I, A+ or A-; this only puts the markers (label-markup.js) around it
     const markupBar = element('div', 'mb-2');
     markupBar.dataset.labelMarkupBar = '1';
     const wrapSelection = function (open, close) {
+      // the text being written: the text box, or the text of a placed box (free placement)
+      const custom = freeState.target && freeState.target.isConnected ? freeState.target : customField;
       const value = custom.value;
       const from = custom.selectionStart === undefined ? value.length : custom.selectionStart;
       const to = custom.selectionEnd === undefined ? from : custom.selectionEnd;
@@ -177,25 +182,28 @@
     fetch('label-print.php', { credentials: 'same-origin' }).then(function (response) {
       return response.json();
     }).then(function (body) {
+      freeState.formats = body.formats;
       body.formats.forEach(function (f) {
         const option = element('option', '', f.name + ' (' + f.width_mm + ' x ' + f.height_mm + ' mm)');
         option.value = String(f.id);
         option.selected = Number(f.is_default) === 1;
         format.append(option);
       });
+      useFormatLayout();
       showPreview();
     }).catch(function () {
       // the default format is used
     });
     format.addEventListener('change', function () {
       edited = null;
+      useFormatLayout();
       showPreview();
     });
     // variables: {name} in the text of a generic label become inputs; each row of values is one label
     const rows = [{}];
     const names = function () {
       const found = [];
-      (custom.value.match(/\{[^{}]+\}/g) || []).forEach(function (m) {
+      ((freeState.on ? freeState.boxes.map(function (b) { return b.text; }).join('\n') : custom.value).match(/\{[^{}]+\}/g) || []).forEach(function (m) {
         const n = m.slice(1, -1).trim();
         if (n !== '' && found.indexOf(n) < 0) {
           found.push(n);
@@ -203,8 +211,8 @@
       });
       return found;
     };
-    const filled = function (row) {
-      return custom.value.replace(/\{([^{}]+)\}/g, function (m, n) {
+    const filled = function (row, text) {
+      return (text === undefined ? custom.value : text).replace(/\{([^{}]+)\}/g, function (m, n) {
         // a * or [ in a value is text, not a marker of label-markup.js
         return row[n.trim()] !== undefined ? markup().escapeValue(row[n.trim()]) : '';
       });
@@ -382,6 +390,7 @@
       const chips = element('div', 'mb-1');
       tableBox.append(pasteLabel, headerLabel, chips);
       const insert = function (token) {
+        const custom = freeState.target && freeState.target.isConnected ? freeState.target : customField;
         const from = custom.selectionStart === undefined ? custom.value.length : custom.selectionStart;
         const to = custom.selectionEnd === undefined ? from : custom.selectionEnd;
         custom.value = custom.value.slice(0, from) + token + custom.value.slice(to);
@@ -439,7 +448,7 @@
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': token() },
-        body: JSON.stringify(Object.assign({ id: entry.id, generic: entry.generic ? true : undefined, font_mm: entry.generic && fontSize.value !== '' ? Number(fontSize.value) : undefined, copies: Number(copies.value) || 1, custom: entry.generic ? filled(rows[0]) : custom.value, format: format.value === '' ? -1 : Number(format.value), margins: edited || undefined, styles: stylesPayload() }, extra || {})),
+        body: JSON.stringify(Object.assign({ id: entry.id, generic: entry.generic ? true : undefined, font_mm: entry.generic && fontSize.value !== '' ? Number(fontSize.value) : undefined, copies: Number(copies.value) || 1, custom: entry.generic ? filled(rows[0]) : custom.value, format: format.value === '' ? -1 : Number(format.value), margins: edited || undefined, styles: stylesPayload(), boxes: boxesFor(entry.generic ? rows[0] : null) }, extra || {})),
       }).then(async function (response) {
         const body = await response.json();
         if (!response.ok) {
@@ -463,7 +472,15 @@
       svg.style.background = '#fff';
       svg.style.display = 'block';
       const group = document.createElementNS(SVGNS, 'g');
+      freeState.body = body;
+      // free placement: the drawing of each text in its own group, so that it moves with the pointer while it is dragged
+      const boxGroups = {};
       body.elements.forEach(function (item) {
+        if (body.free && item.box !== undefined && !boxGroups[item.box]) {
+          boxGroups[item.box] = document.createElementNS(SVGNS, 'g');
+          group.append(boxGroups[item.box]);
+        }
+        const target = body.free && item.box !== undefined ? boxGroups[item.box] : group;
         if (item.type === 'qr') {
           const box = document.createElementNS(SVGNS, 'rect');
           box.setAttribute('x', item.x);
@@ -472,7 +489,7 @@
           box.setAttribute('height', item.size);
           box.setAttribute('fill', '#ddd');
           box.setAttribute('stroke', '#333');
-          group.append(box);
+          target.append(box);
           return;
         }
         if (item.type === 'image') {
@@ -482,7 +499,7 @@
           picture.setAttribute('width', item.w);
           picture.setAttribute('height', item.h);
           picture.setAttribute('href', item.src);
-          group.append(picture);
+          target.append(picture);
           return;
         }
         const text = document.createElementNS(SVGNS, 'text');
@@ -490,13 +507,17 @@
         text.setAttribute('font-size', String(item.h));
         text.setAttribute('font-family', 'Helvetica, Arial, sans-serif');
         text.textContent = item.text;
-        group.append(text);
+        target.append(text);
       });
       // read upside down: turn the drawing so it is seen as a person reads the label
       if (body.rotated) {
         group.setAttribute('transform', 'rotate(180 ' + (body.width / 2) + ' ' + (body.height / 2) + ')');
       }
       svg.append(group);
+      if (body.free) {
+        drawFreeBoxes(svg, body, boxGroups);
+        return;
+      }
       // the margins, as the label is read: the dashed lines can be dragged to change them
       if (body.margins) {
         const dotsPerMm = body.width / Number(body.width_mm);
@@ -581,6 +602,278 @@
       window.clearTimeout(custom.timer);
       custom.timer = window.setTimeout(showPreview, 400);
     });
+    // free placement (label-layout.php): each text is a box on the label, dragged anywhere in the preview, so one line can sit anywhere and
+    // several texts can share a line. Off (the default, and a format without a layout) = the stacked lines with their alignment, as before.
+    const round1 = function (v) { return Math.round(v * 10) / 10; };
+    const freePanel = element('div', 'mb-2');
+    freePanel.dataset.labelFree = '1';
+    const freeToggleLabel = element('label', 'small d-block mb-1');
+    const freeToggle = element('input', 'mr-1');
+    freeToggle.type = 'checkbox';
+    freeToggleLabel.append(freeToggle, document.createTextNode('Place the texts freely: drag each text anywhere on the label'));
+    const boxList = element('div', '');
+    freePanel.append(freeToggleLabel, boxList);
+    box.insertBefore(freePanel, customLabel);
+    const changedBoxes = function () {
+      window.clearTimeout(boxList.timer);
+      boxList.timer = window.setTimeout(showPreview, 400);
+    };
+    // the boxes that go to label-print.php: false = the stacked lines; a generic label gets the values of a row of the table in its texts
+    const boxesFor = function (row) {
+      if (!freeState.on) {
+        return false;
+      }
+      return freeState.boxes.map(function (b) {
+        return { text: entry.generic && row ? filled(row, b.text) : b.text, x_mm: b.x_mm, y_mm: b.y_mm, size_mm: b.size_mm || 0 };
+      });
+    };
+    // turning it on: the lines of the label become boxes where they are now (the lines of the format, then the text typed, one each)
+    const seedBoxes = function () {
+      const seed = (freeState.body && freeState.body.seed) || { lines: [], x_mm: 1, y_mm: 1, usable_mm: 10, font_mm: 3 };
+      const texts = seed.lines.map(function (t) { return { text: t, size: 0 }; });
+      custom.value.split('\n').slice(0, maxLines).forEach(function (t, index) {
+        const st = styles[index] || {};
+        let text = t.trim();
+        if (text === '') {
+          return;
+        }
+        // bold or italic of the whole line becomes the markers around it
+        if (!/[*[]/.test(text)) {
+          text = (st.bold ? '**' : '') + (st.italic ? '*' : '') + text + (st.italic ? '*' : '') + (st.bold ? '**' : '');
+        }
+        texts.push({ text: text, size: st.size_mm || 0 });
+      });
+      if (texts.length === 0) {
+        texts.push({ text: 'Text', size: 0 });
+      }
+      const font = Math.min(Number(seed.font_mm), Number(seed.usable_mm) / texts.length * 0.9);
+      let y = Number(seed.y_mm);
+      return texts.slice(0, 12).map(function (t) {
+        const size = t.size || (font < Number(seed.font_mm) ? round1(font) : 0);
+        const placed = { text: t.text, x_mm: Number(seed.x_mm), y_mm: round1(y), size_mm: size };
+        y += (size || Number(seed.font_mm)) * 1.15;
+        return placed;
+      });
+    };
+    const setFree = function (on) {
+      freeState.on = on;
+      freeToggle.checked = on;
+      if (on && freeState.boxes.length === 0) {
+        freeState.boxes = seedBoxes();
+      }
+      // the boxes take the place of the text box, the formatting of the lines and the margins
+      customLabel.hidden = on;
+      styleBox.hidden = on;
+      marginButtons.hidden = on;
+      renderBoxes();
+      renderVariables();
+    };
+    // a format with a saved layout starts with it; another starts with the stacked lines
+    const useFormatLayout = function () {
+      const chosen = freeState.formats.find(function (f) { return String(f.id) === format.value; });
+      freeState.boxes = chosen && Array.isArray(chosen.layout) ? chosen.layout.map(function (b) { return Object.assign({}, b); }) : [];
+      setFree(freeState.boxes.length > 0);
+    };
+    freeToggle.addEventListener('change', function () {
+      setFree(freeToggle.checked);
+      showPreview();
+    });
+    const renderBoxes = function () {
+      boxList.textContent = '';
+      if (!freeState.on) {
+        return;
+      }
+      boxList.append(element('div', 'small text-muted mb-1', 'Each text: what it says (with {fields}, ** bold **, * italic *), its size in mm (empty = the text size), and x / y in mm from the top-left corner as the label is read. Drag a text in the preview to move it.'));
+      freeState.boxes.forEach(function (b, index) {
+        const row = element('div', 'd-flex align-items-center mb-1');
+        row.dataset.labelBox = String(index);
+        const text = element('input', 'form-control form-control-sm mr-1');
+        text.type = 'text';
+        text.maxLength = 240;
+        text.value = b.text;
+        text.setAttribute('aria-label', 'Text ' + (index + 1));
+        text.addEventListener('focus', function () {
+          freeState.target = text;
+        });
+        text.addEventListener('input', function () {
+          b.text = text.value;
+          renderVariables();
+          changedBoxes();
+        });
+        row.append(text);
+        const number = function (key, title, min, max, placeholder) {
+          const input = element('input', 'form-control form-control-sm mr-1');
+          input.type = 'number';
+          input.min = String(min);
+          input.max = String(max);
+          input.step = '0.1';
+          input.placeholder = placeholder;
+          input.title = title;
+          input.setAttribute('aria-label', title + ', text ' + (index + 1));
+          input.style.width = '4.6rem';
+          input.style.flex = 'none';
+          input.value = b[key] ? String(b[key]) : (key === 'size_mm' ? '' : '0');
+          input.dataset.key = key;
+          input.addEventListener('input', function () {
+            b[key] = input.value === '' ? 0 : Math.max(min, Math.min(max, Number(input.value) || 0));
+            changedBoxes();
+          });
+          row.append(input);
+        };
+        number('size_mm', 'Text size (mm)', 0, 20, 'size');
+        number('x_mm', 'x (mm from the left)', 0, 120, 'x');
+        number('y_mm', 'y (mm from the top)', 0, 200, 'y');
+        const remove = element('button', 'btn btn-outline-secondary btn-sm', '×');
+        remove.type = 'button';
+        remove.title = 'Remove this text';
+        remove.setAttribute('aria-label', 'Remove text ' + (index + 1));
+        remove.addEventListener('click', function () {
+          freeState.boxes.splice(index, 1);
+          renderBoxes();
+          renderVariables();
+          showPreview();
+        });
+        row.append(remove);
+        boxList.append(row);
+      });
+      const tools = element('div', 'mt-1');
+      const add = element('button', 'btn btn-outline-secondary btn-sm mr-2 mb-1', 'Add a text');
+      add.type = 'button';
+      add.disabled = freeState.boxes.length >= 12;
+      add.title = 'A new text in the middle of the label (12 at most)';
+      add.addEventListener('click', function () {
+        const body = freeState.body;
+        freeState.boxes.push({ text: 'Text', x_mm: body ? round1(Number(body.width_mm) / 3) : 2, y_mm: body ? round1(Number(body.height_mm) / 3) : 2, size_mm: 0 });
+        renderBoxes();
+        showPreview();
+        const inputs = boxList.querySelectorAll('input[type="text"]');
+        if (inputs.length) {
+          inputs[inputs.length - 1].select();
+        }
+      });
+      const again = element('button', 'btn btn-outline-secondary btn-sm mr-2 mb-1', 'Start again from the lines');
+      again.type = 'button';
+      again.title = 'The texts become the lines of the label again, stacked from the top margin';
+      again.addEventListener('click', function () {
+        freeState.boxes = [];
+        setFree(false);
+        setFree(true);
+        showPreview();
+      });
+      const saveLayout = element('button', 'btn btn-outline-secondary btn-sm mr-2 mb-1', 'Save this layout in the format');
+      saveLayout.type = 'button';
+      saveLayout.title = 'Admins: every label printed on this format starts with these texts at these places';
+      const dropLayout = element('button', 'btn btn-outline-secondary btn-sm mb-1', 'Remove the layout from the format');
+      dropLayout.type = 'button';
+      dropLayout.title = 'Admins: the format prints its lines stacked again';
+      const sendLayout = async function (boxes) {
+        message.className = 'small mb-0';
+        if (Number(format.value) <= 0) {
+          message.textContent = 'This format cannot be changed here.';
+          return;
+        }
+        const response = await fetch('label-print.php', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': token() },
+          body: JSON.stringify({ action: 'save_layout', id: Number(format.value), boxes: boxes }),
+        });
+        const answer = await response.json().catch(function () { return { error: 'Your session has probably ended. Reload the page.' }; });
+        message.className = 'small mb-0 ' + (answer.error ? 'text-danger' : 'text-success');
+        message.textContent = answer.error ? answer.error : (boxes ? 'The layout is saved in the format.' : 'The format prints its lines stacked again.');
+        if (!answer.error) {
+          const chosen = freeState.formats.find(function (f) { return String(f.id) === format.value; });
+          if (chosen) {
+            chosen.layout = boxes ? boxes.map(function (b) { return Object.assign({}, b); }) : null;
+          }
+          if (!boxes) {
+            setFree(false);
+            showPreview();
+          }
+        }
+      };
+      saveLayout.addEventListener('click', function () {
+        sendLayout(freeState.boxes.map(function (b) { return { text: b.text, x_mm: b.x_mm, y_mm: b.y_mm, size_mm: b.size_mm || 0 }; }));
+      });
+      dropLayout.addEventListener('click', function () {
+        sendLayout(null);
+      });
+      tools.append(add, again, saveLayout, dropLayout);
+      boxList.append(tools);
+    };
+    // the boxes in the preview: a dashed outline around each text (as the label is read); drag it to move the text, a click picks its text
+    const drawFreeBoxes = function (svg, body, boxGroups) {
+      const dotsPerMm = body.width / Number(body.width_mm);
+      (body.boxes || []).forEach(function (r) {
+        const b = freeState.boxes[r.box];
+        if (!b) {
+          return;
+        }
+        const outline = document.createElementNS(SVGNS, 'rect');
+        outline.setAttribute('x', r.x);
+        outline.setAttribute('y', r.y);
+        outline.setAttribute('width', Math.max(4, r.w));
+        outline.setAttribute('height', Math.max(4, r.h));
+        outline.setAttribute('fill', 'rgba(232,89,12,0.06)');
+        outline.setAttribute('stroke', '#e8590c');
+        outline.setAttribute('stroke-dasharray', '4 3');
+        outline.setAttribute('stroke-width', '1.5');
+        outline.dataset.labelBox = String(r.box);
+        outline.style.cursor = 'move';
+        outline.style.touchAction = 'none';
+        outline.style.pointerEvents = 'all';
+        const title = document.createElementNS(SVGNS, 'title');
+        title.textContent = 'Drag to move: ' + b.text;
+        outline.append(title);
+        outline.addEventListener('pointerdown', function (event) {
+          event.preventDefault();
+          outline.setPointerCapture(event.pointerId);
+          const rect = svg.getBoundingClientRect();
+          const scale = body.width / rect.width;
+          const start = { x: event.clientX, y: event.clientY, x_mm: Number(b.x_mm) || 0, y_mm: Number(b.y_mm) || 0 };
+          let moved = false;
+          const move = function (e) {
+            const dx = (e.clientX - start.x) * scale;
+            const dy = (e.clientY - start.y) * scale;
+            moved = moved || Math.abs(dx) + Math.abs(dy) > 2;
+            b.x_mm = round1(Math.max(0, Math.min(Number(body.width_mm), start.x_mm + dx / dotsPerMm)));
+            b.y_mm = round1(Math.max(0, Math.min(Number(body.height_mm), start.y_mm + dy / dotsPerMm)));
+            const ddx = (b.x_mm - start.x_mm) * dotsPerMm;
+            const ddy = (b.y_mm - start.y_mm) * dotsPerMm;
+            outline.setAttribute('x', r.x + ddx);
+            outline.setAttribute('y', r.y + ddy);
+            // the drawing of a label read turned is itself turned: it moves the other way inside its group
+            if (boxGroups[r.box]) {
+              boxGroups[r.box].setAttribute('transform', body.rotated ? 'translate(' + (-ddx) + ',' + (-ddy) + ')' : 'translate(' + ddx + ',' + ddy + ')');
+            }
+          };
+          const up = function () {
+            outline.removeEventListener('pointermove', move);
+            outline.removeEventListener('pointerup', up);
+            outline.removeEventListener('pointercancel', up);
+            const row = boxList.querySelector('[data-label-box="' + r.box + '"]');
+            if (!moved) {
+              const input = row && row.querySelector('input[type="text"]');
+              if (input) {
+                input.focus();
+              }
+              return;
+            }
+            if (row) {
+              row.querySelector('[data-key="x_mm"]').value = String(b.x_mm);
+              row.querySelector('[data-key="y_mm"]').value = String(b.y_mm);
+            }
+            showPreview();
+          };
+          outline.addEventListener('pointermove', move);
+          outline.addEventListener('pointerup', up);
+          outline.addEventListener('pointercancel', up);
+        });
+        svg.append(outline);
+      });
+      svg.setAttribute('overflow', 'hidden');
+      preview.append(svg, document.createTextNode(body.width_mm + ' x ' + body.height_mm + ' mm' + ', texts placed freely: drag a text to move it' + (body.rotated ? '; shown as it is read (it prints turned by 180 degrees)' : '')));
+    };
     const message = element('p', 'small mb-0');
     const buttons = element('div', 'planned-dialog-buttons');
     const cancel = element('button', 'btn btn-secondary btn-sm', 'Close');
@@ -604,7 +897,7 @@
           if (row && used.length > 0 && used.every(function (n) { return String(row[n] || '').trim() === ''; })) {
             continue;
           }
-          body = await request(row ? { custom: filled(row) } : undefined);
+          body = await request(row ? { custom: filled(row), boxes: boxesFor(row) } : undefined);
           total += body.printed;
         }
         if (body === null) {
