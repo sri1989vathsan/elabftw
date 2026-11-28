@@ -827,7 +827,12 @@
         outline.append(title);
         outline.addEventListener('pointerdown', function (event) {
           event.preventDefault();
-          outline.setPointerCapture(event.pointerId);
+          // (a scripted pointer cannot be captured; the moves still reach the outline)
+          try {
+            outline.setPointerCapture(event.pointerId);
+          } catch (e) {
+            // no capture
+          }
           const rect = svg.getBoundingClientRect();
           const scale = body.width / rect.width;
           const start = { x: event.clientX, y: event.clientY, x_mm: Number(b.x_mm) || 0, y_mm: Number(b.y_mm) || 0 };
