@@ -590,11 +590,7 @@
     cancel.addEventListener('click', function () {
       back.remove();
     });
-    back.addEventListener('click', function (e) {
-      if (e.target === back) {
-        back.remove();
-      }
-    });
+    // a click outside the box does not close the dialog (a text selection that ends outside, or a stray click, lost what was typed); only Close does
     print.addEventListener('click', async function () {
       print.disabled = true;
       message.className = 'small mb-0';
