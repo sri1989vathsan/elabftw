@@ -275,6 +275,25 @@
       const saveRow = element('div', 'lf-actions');
       saveRow.append(save, cancel);
       left_.append(fieldsGrid, checks, saveRow);
+      // a free layout (texts dragged in the preview of the print dialog, label-layout.php) replaces the lines above when it is there
+      const layout = format && Array.isArray(format.layout) ? format.layout : null;
+      const layoutNote = element('p', 'lf-hint mb-1', layout ? 'Free layout: ' + layout.length + (layout.length === 1 ? ' text' : ' texts') + ' placed by dragging in the print dialog (' + layout.map(function (b) { return b.text; }).join(' / ') + '); it is printed instead of the lines of text.' : 'Texts can also be placed anywhere: in the print dialog, tick "Place the texts freely", drag them, then "Save this layout in the format".');
+      layoutNote.dataset.lfLayout = layout ? String(layout.length) : '0';
+      left_.append(layoutNote);
+      if (layout) {
+        const dropLayout = button('Remove the free layout', 'secondary', 'fas fa-xmark fa-fw');
+        dropLayout.addEventListener('click', async function () {
+          try {
+            await call({ action: 'save_layout', id: Number(format.id), boxes: null });
+            draw();
+          } catch (error) {
+            say(error.message, true);
+          }
+        });
+        const layoutRow = element('div', 'lf-actions');
+        layoutRow.append(dropLayout);
+        left_.append(layoutRow);
+      }
       // a template of the label: the margins are the dashed lines, drag them to change the margins; the sample can be printed to check them
       const SVGNS = 'http://www.w3.org/2000/svg';
       const template = element('div', 'lf-preview');
@@ -376,7 +395,7 @@
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': (document.querySelector('meta[name="csrf-token"]') || {}).content || '' },
-            body: JSON.stringify({ sample: true, copies: 1, custom: '', format: -1, design: { width_mm: width.value, height_mm: height.value, margin_mm: margin.value, margin_left_mm: left.value, margin_top_mm: top.value, margin_right_mm: right.value, margin_bottom_mm: bottom.value, offset_x_mm: offsetX.value, offset_y_mm: offsetY.value, font_mm: font.value, qr: qr.checked, rotate_180: rotate.checked, lines: lines.value } }),
+            body: JSON.stringify({ sample: true, copies: 1, custom: '', format: -1, design: { width_mm: width.value, height_mm: height.value, margin_mm: margin.value, margin_left_mm: left.value, margin_top_mm: top.value, margin_right_mm: right.value, margin_bottom_mm: bottom.value, offset_x_mm: offsetX.value, offset_y_mm: offsetY.value, font_mm: font.value, qr: qr.checked, rotate_180: rotate.checked, lines: lines.value }, boxes: format && Array.isArray(format.layout) ? format.layout : undefined }),
           });
           const answer = await response.json().catch(function () { return { error: 'Your session has probably ended. Reload the page.' }; });
           templateMessage.className = 'lf-hint mb-1 ' + (answer.error ? 'text-danger' : 'text-success');
