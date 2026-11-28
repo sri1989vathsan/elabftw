@@ -56,6 +56,7 @@ use function trim;
  */
 require_once __DIR__ . '/app/init.inc.php';
 require_once __DIR__ . '/label-markup.php';
+require_once __DIR__ . '/label-layout.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -76,12 +77,14 @@ $isAdmin = (bool) $App->Users->isAdmin;
 
 // the formats of the team; until an admin has made one, the default of label-config.json is the only format
 $loadFormats = static function () use ($pdo, $teamId, $config): array {
-    $req = $pdo->prepare('SELECT id, name, width_mm, height_mm, margin_mm, margin_left_mm, margin_top_mm, margin_right_mm, margin_bottom_mm, offset_x_mm, offset_y_mm, rotate_180, font_mm, qr, `lines`, is_default FROM registry_label_formats WHERE team = :team ORDER BY is_default DESC, name');
+    $req = $pdo->prepare('SELECT id, name, width_mm, height_mm, margin_mm, margin_left_mm, margin_top_mm, margin_right_mm, margin_bottom_mm, offset_x_mm, offset_y_mm, rotate_180, font_mm, qr, `lines`, is_default, label_free_layout FROM registry_label_formats WHERE team = :team ORDER BY is_default DESC, name');
     $req->bindValue(':team', $teamId, PDO::PARAM_INT);
     $pdo->execute($req);
     $formats = array();
     foreach ($req->fetchAll() as $row) {
         $row['lines'] = json_decode((string) $row['lines'], true) ?: array('{id_line}', '{title}');
+        // the texts placed freely (label-layout.php), or null for the stacked lines
+        $row['layout'] = LabelFreeLayout::clean($row['label_free_layout']) ?: null;
         $formats[] = $row;
     }
     if ($formats === array()) {
@@ -106,7 +109,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
         }
         respond(200, array('formats' => $loadFormats(), 'settings' => $settings));
     }
-    respond(200, array('formats' => array_map(static fn(array $f): array => array('id' => (int) $f['id'], 'name' => $f['name'], 'width_mm' => $f['width_mm'], 'height_mm' => $f['height_mm'], 'is_default' => (int) $f['is_default']), $loadFormats()), 'printer_set' => $settings['printer_host'] !== ''));
+    respond(200, array('formats' => array_map(static fn(array $f): array => array('id' => (int) $f['id'], 'name' => $f['name'], 'width_mm' => $f['width_mm'], 'height_mm' => $f['height_mm'], 'is_default' => (int) $f['is_default'], 'layout' => $f['layout'] ?? null), $loadFormats()), 'printer_set' => $settings['printer_host'] !== ''));
 }
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     respond(405, array('error' => 'GET or POST only.'));
@@ -131,6 +134,16 @@ if ($action !== '') {
             foreach (array('left', 'top', 'right', 'bottom') as $side) {
                 $req->bindValue(':' . $side, max(-10.0, min(10.0, (float) ($payload['margins'][$side] ?? 0))));
             }
+            $req->bindValue(':id', (int) ($payload['id'] ?? 0), PDO::PARAM_INT);
+            $req->bindValue(':team', $teamId, PDO::PARAM_INT);
+            $pdo->execute($req);
+            respond(200, array('ok' => true));
+        }
+        // the texts placed in the preview of the print dialog, kept in the format (label-layout.php); none = the stacked lines again
+        if ($action === 'save_layout') {
+            $boxes = LabelFreeLayout::clean($payload['boxes'] ?? null);
+            $req = $pdo->prepare('UPDATE registry_label_formats SET label_free_layout = :layout WHERE id = :id AND team = :team');
+            $req->bindValue(':layout', $boxes ? json_encode($boxes) : null, $boxes ? PDO::PARAM_STR : PDO::PARAM_NULL);
             $req->bindValue(':id', (int) ($payload['id'] ?? 0), PDO::PARAM_INT);
             $req->bindValue(':team', $teamId, PDO::PARAM_INT);
             $pdo->execute($req);
@@ -294,6 +307,7 @@ try {
     };
     $lines = array();
     $lineStyles = array();
+    $seedLines = array();
     foreach ($design['lines'] ?? array() as $template) {
         // a line is left out when one of its fields is empty
         $empty = false;
@@ -306,6 +320,7 @@ try {
         if ($line !== '' && !$empty) {
             $lines[] = $line;
             $lineStyles[] = null;
+            $seedLines[] = (string) $template;
         }
     }
 
@@ -472,6 +487,16 @@ try {
     $scale = $needed > $usable + (int) ($font * 0.3) ? max(0.5, $usable / $needed) : 1.0;
     $elements = array();
     $cursor = $top;
+    // texts placed freely (label-layout.php) instead of the stacked lines
+    $freeBoxes = empty($payload['test']) ? LabelFreeLayout::chosen($payload, $chosen, $sample) : null;
+    $free = array('zpl' => array(), 'elements' => array(), 'rects' => array(), 'lines' => array());
+    if ($freeBoxes !== null) {
+        $plan = array();
+        $free = LabelFreeLayout::render($freeBoxes, array('width' => $width, 'height' => $height, 'dpi' => $dpi, 'off_x' => $offX, 'off_y' => $offY, 'rotated' => $rotated, 'font_mm' => (float) $design['font_mm']), $values, $fields, array('can' => $canDraw, 'font' => $fontFile, 'advance' => $advance));
+        array_push($zpl, ...$free['zpl']);
+        $elements = $free['elements'];
+        $lines = $free['lines'];
+    }
     foreach ($plan as $item) {
         $size = max(8, (int) floor($item['size'] * $scale));
         if (isset($item['pieces'])) {
@@ -582,7 +607,9 @@ try {
     $label = implode("\n", $zpl) . "\n";
 
     if (!empty($payload['dry'])) {
-        respond(200, array('zpl' => $label, 'elements' => $elements, 'margins' => array('left' => $left, 'top' => $top, 'right' => $right, 'bottom' => $bottom), 'width' => $width, 'height' => $height, 'rotated' => $rotated, 'lines' => array_map(static fn(string $l): string => LabelMarkup::parse($l)['plain'], $lines), 'width_mm' => $design['width_mm'], 'height_mm' => $design['height_mm']));
+        respond(200, array('zpl' => $label, 'elements' => $elements, 'margins' => array('left' => $left, 'top' => $top, 'right' => $right, 'bottom' => $bottom), 'width' => $width, 'height' => $height, 'rotated' => $rotated, 'lines' => array_map(static fn(string $l): string => LabelMarkup::parse($l)['plain'], $lines), 'width_mm' => $design['width_mm'], 'height_mm' => $design['height_mm'])
+            // free placement: whether it is on, where each text is (dots, as read), and where the lines of the format would start when it is turned on
+            + array('free' => $freeBoxes !== null, 'boxes' => $free['rects'], 'seed' => array('lines' => $seedLines, 'x_mm' => round($left * 25.4 / $dpi, 1), 'y_mm' => round($top * 25.4 / $dpi, 1), 'usable_mm' => round($usable * 25.4 / $dpi, 1), 'font_mm' => (float) $design['font_mm'])));
     }
     if ($generic && $lines === array() && empty($payload['test'])) {
         respond(400, array('error' => 'Type the text of the label first.'));
