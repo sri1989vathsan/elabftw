@@ -1,5 +1,20 @@
 [
   {
+    "id": "label-free-layout",
+    "date": "2026-11-28",
+    "area": "Others",
+    "featured": false,
+    "title": "Place label texts anywhere",
+    "summary": "In the Print a label window, tick Place the texts freely and drag each text anywhere on the label, several on one line.",
+    "details": [
+      "Each line becomes a text with a dashed outline in the preview. Drag it, or type x and y in mm from the top-left corner.",
+      "Add a text, remove one, or give it its own size. Bold, italic, bigger and smaller parts still work inside a text.",
+      "It works for a typed label, with {values} and table rows, and for the label of an entry with its {fields}.",
+      "An admin can save the layout in the format, so every label of that format starts with it, or remove it again.",
+      "Without a saved layout nothing changes: the lines are stacked from the top, with their alignment, as before."
+    ]
+  },
+  {
     "id": "search-scope",
     "date": "2026-11-26",
     "area": "Search",
