@@ -160,6 +160,7 @@ final class CustomMigrationRunner
         '159_html_tool_user_prefs.sql',
         '160_html_tool_bundled.sql',
         '161_html_tools_setting.sql',
+        '162_label_free_layout.sql',
     );
 
     private Db $Db;
