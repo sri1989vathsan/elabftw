@@ -136,7 +136,8 @@ final class LabelFreeLayout
             $x = $dots($box['x_mm']);
             $y = $dots($box['y_mm']);
             $parsed = LabelMarkup::parse($text);
-            $out['lines'][] = $parsed['plain'];
+            // the text as label-print.php keeps its lines (with the markers; it reads them once more for the answer)
+            $out['lines'][] = $text;
             if ($parsed['marked'] && $draw['can']) {
                 $biggest = max(array_map(static fn(array $p): float => $p['scale'], $parsed['pieces']));
                 $rowSize = max(8, (int) round($size * $biggest));
