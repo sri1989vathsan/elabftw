@@ -11,6 +11,8 @@ services:
       - ./web/registry-categories.php:/elabftw/web/registry-categories.php:ro
       - ./web/sequence-viewer:/elabftw/web/sequence-viewer:ro
       - ./web/lineage.php:/elabftw/web/lineage.php:ro
+      - ./web/lineage-bulk.php:/elabftw/web/lineage-bulk.php:ro
+      - ./web/lineage-bulk.js:/elabftw/web/lineage-bulk.js:ro
       - ./web/lineage.js:/elabftw/web/lineage.js:ro
       - ./web/lineage.css:/elabftw/web/lineage.css:ro
       - ./web/lineage-graph.js:/elabftw/web/lineage-graph.js:ro

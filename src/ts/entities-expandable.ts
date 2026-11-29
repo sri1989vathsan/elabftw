@@ -999,6 +999,13 @@ export function mountExpandableTable(rootElement: HTMLElement | null, order: str
   ownerButton.type = 'button';
   ownerButton.hidden = true;
   menuItem(ownerButton);
+  // the rows ticked get (or lose) a parent or a daughter, all at once: the dialog is web/lineage-bulk.js (Database only)
+  type LineageBulk = { open: (ids: number[]) => void };
+  const lineageBulk = (): LineageBulk | undefined => (window as unknown as { LineageBulk?: LineageBulk }).LineageBulk;
+  const lineageButton = el('button', 'btn btn-secondary btn-sm', 'Lineage…');
+  lineageButton.type = 'button';
+  lineageButton.hidden = true;
+  menuItem(lineageButton);
   // the rows ticked are archived or deleted: the owner of an entry can do it, and an admin can do it for all of them
   const archiveButton = el('button', 'btn btn-secondary btn-sm', 'Archive');
   archiveButton.type = 'button';
@@ -1121,6 +1128,7 @@ export function mountExpandableTable(rootElement: HTMLElement | null, order: str
       orderButton.hidden = ui.selected.size === 0 || !tools;
       databaseButton.hidden = ui.selected.size === 0 || !inMyEntries;
       ownerButton.hidden = ui.selected.size === 0;
+      lineageButton.hidden = ui.selected.size === 0 || !lineageBulk();
       archiveButton.hidden = ui.selected.size === 0;
       deleteButton.hidden = ui.selected.size === 0;
       folderButton.hidden = ui.selected.size === 0;
@@ -1145,6 +1153,9 @@ export function mountExpandableTable(rootElement: HTMLElement | null, order: str
       ui.onSelectionChange();
       render(container, rows, tableSort, onSort, ui);
     });
+  });
+  lineageButton.addEventListener('click', () => {
+    lineageBulk()?.open([...ui.selected]);
   });
   databaseButton.addEventListener('click', () => {
     void registryTools()?.addToDatabase([...ui.selected], () => {
