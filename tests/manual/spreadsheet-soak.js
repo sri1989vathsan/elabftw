@@ -64,6 +64,7 @@ async function spreadsheetSoak(options = {}) {
   if (config.quick) { config.randomRounds = Math.min(config.randomRounds, 10); config.settleMs = 600; }
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'lineage-roles-and-query');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'lineage-experiments-resources');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'lineage-bulk');
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
   const editor = tinymce.activeEditor;
@@ -1476,6 +1477,52 @@ async function spreadsheetSoak(options = {}) {
         for (const id of ids) await call('DELETE', `api/v2/inventory/${id}`).catch(() => {});
       }
       note('lineage-roles-and-query');
+    },
+    // Lineage for a selection (Database list, Actions on selected > Lineage…; lineage-bulk.php): a preview saves nothing, apply makes exactly the links the
+    // preview named, links not named stay, a loop made by two links of one batch is refused, and undo puts everything back. API only; lineage-bulk-check.js is
+    // the page-level version with the dialog.
+    async 'lineage-bulk'() {
+      const table = 'lineage bulk';
+      context = 'lineage-bulk';
+      const csrf = document.querySelector('meta[name=csrf-token]').content;
+      const call = async (method, path, body) => {
+        const r = await fetch(path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf }, body: body ? JSON.stringify(body) : undefined });
+        let json = null; try { json = await r.json(); } catch (e) { /* no body */ }
+        return { status: r.status, loc: r.headers.get('Location'), json };
+      };
+      const modules = await call('GET', 'lineage-query.php?modules=1');
+      if (modules.status === 404 || !modules.json || !modules.json.modules || !modules.json.modules.length) { note('lineage-bulk (skipped: no Database here)'); return; }
+      const ids = [];
+      const problem = text => dataLoss.push({ context, table, problem: text });
+      try {
+        const make = async title => {
+          const r = await call('POST', 'api/v2/inventory', { category: modules.json.modules[0].id, title, register: 'none' });
+          const id = Number(String(r.loc).split('/').pop());
+          if (id) ids.push(id);
+          return id;
+        };
+        const [a, b, c, d] = [await make('SOAKBULK a'), await make('SOAKBULK b'), await make('SOAKBULK c'), await make('SOAKBULK d')];
+        if (!a || !b || !c || !d) { problem('could not make the entries'); return; }
+        const bulk = (mode, action, sel, other, role) => call('POST', 'lineage-bulk.php', { mode, action, ids: sel, other, role });
+        const parents = async id => (((await call('GET', `lineage.php?entry=${id}`)).json || {}).parents || []).map(p => p.id).sort((x, y) => x - y).join();
+        const preview = await bulk('preview', 'add-parent', [c, d], a, '');
+        if (((preview.json || {}).counts || {}).new !== 2) problem('preview did not say two new links');
+        if (await parents(c) !== '') problem('a preview saved a link');
+        const applied = await bulk('apply', 'add-parent', [c, d], a, 'backbone');
+        if (await parents(c) !== String(a) || await parents(d) !== String(a)) problem('apply did not make the links');
+        await bulk('apply', 'add-daughter', [b], c, 'insert');
+        if (await parents(c) !== [a, b].sort((x, y) => x - y).join()) problem('add-daughter did not give c its second parent');
+        await bulk('apply', 'remove-parent', [c, d], a, '');
+        if (await parents(c) !== String(b) || await parents(d) !== '') problem('remove-parent touched a link it did not name, or missed one');
+        const loop = await call('POST', 'lineage-bulk.php', { mode: 'undo', pairs: [{ op: 'add', child: a, parent: b }, { op: 'add', child: b, parent: a }] });
+        if (((loop.json || {}).results || []).map(r => r.state).join() !== 'new,blocked') problem('a loop made by two links of one batch was not refused');
+        await call('POST', 'lineage-bulk.php', { mode: 'undo', pairs: [{ op: 'remove', child: a, parent: b }] });
+        const back = await call('POST', 'lineage-bulk.php', { mode: 'undo', pairs: (applied.json || {}).undo || [] });
+        if (back.status !== 200 || await parents(c) !== String(b) || await parents(d) !== '') problem('undo of the first apply did not put things back');
+      } finally {
+        for (const id of ids) await call('DELETE', `api/v2/inventory/${id}`).catch(() => {});
+      }
+      note('lineage-bulk');
     },
     // Lineage of experiments and resources (inventory branch only; skipped where lineage.php does not know the kinds, e.g. the orders stack): parents
     // added by hand show on both ends, a loop and a parent that is no entry of the kind are refused, a deleted parent is a "removed" node, and a
