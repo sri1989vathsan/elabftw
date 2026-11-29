@@ -82,6 +82,14 @@ window.labelFreeLayoutCheck = async function labelFreeLayoutCheck() {
   ok('Add a text adds a third box', rows().length === 3, rows().length);
   rows()[2].querySelector('button').click();
   ok('removing it leaves two', rows().length === 2, rows().length);
+  // wrap: a width puts the words of a text onto several lines; the handle on the outline's right edge is there
+  ok('every outline has a wrap handle on its right edge', dialog.querySelectorAll('svg rect[data-label-grip]').length === 2, dialog.querySelectorAll('svg rect[data-label-grip]').length);
+  ok('every text has a wrap width input', rows().every(r => r.querySelector('[data-key="w_mm"]')), '');
+  const wrapped = await dry({ format: formatId, custom: 'x', boxes: [{ text: 'alpha beta gamma delta epsilon', x_mm: 1, y_mm: 1, size_mm: 2.5, w_mm: 12 }] });
+  ok('a wrap width makes several lines in the ZPL', (wrapped.zpl.match(/\^FT/g) || []).length >= 2, (wrapped.zpl || '').slice(0, 200));
+  ok('the outline is as wide as the wrap width', wrapped.boxes && wrapped.boxes[0] && Math.abs(wrapped.boxes[0].w - Math.round(12 * wrapped.width / Number(wrapped.width_mm))) <= 1, JSON.stringify(wrapped.boxes));
+  const unwrapped = await dry({ format: formatId, custom: 'x', boxes: [{ text: 'alpha beta gamma delta epsilon', x_mm: 1, y_mm: 1, size_mm: 2.5, w_mm: 0 }] });
+  ok('no wrap width = one line', (unwrapped.zpl.match(/\^FT/g) || []).length === 1, '');
   // off again: exactly the label of before
   toggle.click();
   await sleep(300);

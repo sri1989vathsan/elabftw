@@ -624,7 +624,7 @@
         return false;
       }
       return freeState.boxes.map(function (b) {
-        return { text: entry.generic && row ? filled(row, b.text) : b.text, x_mm: b.x_mm, y_mm: b.y_mm, size_mm: b.size_mm || 0 };
+        return { text: entry.generic && row ? filled(row, b.text) : b.text, x_mm: b.x_mm, y_mm: b.y_mm, size_mm: b.size_mm || 0, w_mm: b.w_mm || 0 };
       });
     };
     // turning it on: the lines of the label become boxes where they are now (the lines of the format, then the text typed, one each)
@@ -683,7 +683,7 @@
       if (!freeState.on) {
         return;
       }
-      boxList.append(element('div', 'small text-muted mb-1', 'Each text: what it says (with {fields}, ** bold **, * italic *), its size in mm (empty = the text size), and x / y in mm from the top-left corner as the label is read. Drag a text in the preview to move it.'));
+      boxList.append(element('div', 'small text-muted mb-1', 'Each text: what it says (with {fields}, ** bold **, * italic *), its size in mm (empty = the text size), x / y in mm from the top-left corner as the label is read, and a wrap width in mm (empty = one line; the text then goes onto several lines inside it). Drag a text in the preview to move it; drag the orange handle on its right edge to set the wrap width.'));
       freeState.boxes.forEach(function (b, index) {
         const row = element('div', 'd-flex align-items-center mb-1');
         row.dataset.labelBox = String(index);
@@ -712,7 +712,7 @@
           input.setAttribute('aria-label', title + ', text ' + (index + 1));
           input.style.width = '4.6rem';
           input.style.flex = 'none';
-          input.value = b[key] ? String(b[key]) : (key === 'size_mm' ? '' : '0');
+          input.value = b[key] ? String(b[key]) : (key === 'size_mm' || key === 'w_mm' ? '' : '0');
           input.dataset.key = key;
           input.addEventListener('input', function () {
             b[key] = input.value === '' ? 0 : Math.max(min, Math.min(max, Number(input.value) || 0));
@@ -723,6 +723,7 @@
         number('size_mm', 'Text size (mm)', 0, 20, 'size');
         number('x_mm', 'x (mm from the left)', 0, 120, 'x');
         number('y_mm', 'y (mm from the top)', 0, 200, 'y');
+        number('w_mm', 'Wrap width (mm): the text goes onto several lines inside this width; empty = one line', 0, 120, 'wrap');
         const remove = element('button', 'btn btn-outline-secondary btn-sm', '×');
         remove.type = 'button';
         remove.title = 'Remove this text';
@@ -793,7 +794,7 @@
         }
       };
       saveLayout.addEventListener('click', function () {
-        sendLayout(freeState.boxes.map(function (b) { return { text: b.text, x_mm: b.x_mm, y_mm: b.y_mm, size_mm: b.size_mm || 0 }; }));
+        sendLayout(freeState.boxes.map(function (b) { return { text: b.text, x_mm: b.x_mm, y_mm: b.y_mm, size_mm: b.size_mm || 0, w_mm: b.w_mm || 0 }; }));
       });
       dropLayout.addEventListener('click', function () {
         sendLayout(null);
@@ -875,9 +876,61 @@
           outline.addEventListener('pointercancel', up);
         });
         svg.append(outline);
+        // the handle on the right edge: drag it to set the width the text wraps at (the outline stays; the preview is drawn again on release)
+        const grip = document.createElementNS(SVGNS, 'rect');
+        grip.setAttribute('x', r.x + Math.max(4, r.w) - 5);
+        grip.setAttribute('y', r.y);
+        grip.setAttribute('width', 10);
+        grip.setAttribute('height', Math.max(4, r.h));
+        grip.setAttribute('fill', '#e8590c');
+        grip.setAttribute('fill-opacity', r.wrap ? '0.55' : '0.25');
+        grip.dataset.labelGrip = String(r.box);
+        grip.style.cursor = 'ew-resize';
+        grip.style.touchAction = 'none';
+        grip.style.pointerEvents = 'all';
+        const gripTitle = document.createElementNS(SVGNS, 'title');
+        gripTitle.textContent = 'Drag to set the width the text wraps at (drag it to the right end to print one line again)';
+        grip.append(gripTitle);
+        grip.addEventListener('pointerdown', function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          try {
+            grip.setPointerCapture(event.pointerId);
+          } catch (e) {
+            // no capture
+          }
+          const rect = svg.getBoundingClientRect();
+          const scale = body.width / rect.width;
+          const startW = Math.max(4, r.w);
+          const startX = event.clientX;
+          const width = function (e) {
+            const w = Math.max(4, startW + (e.clientX - startX) * scale);
+            return round1(Math.max(3, Math.min(Number(body.width_mm), w / dotsPerMm)));
+          };
+          const move = function (e) {
+            const w = width(e) * dotsPerMm;
+            outline.setAttribute('width', w);
+            grip.setAttribute('x', r.x + w - 5);
+          };
+          const up = function (e) {
+            grip.removeEventListener('pointermove', move);
+            grip.removeEventListener('pointerup', up);
+            grip.removeEventListener('pointercancel', up);
+            b.w_mm = width(e);
+            const row = boxList.querySelector('[data-label-box="' + r.box + '"]');
+            if (row) {
+              row.querySelector('[data-key="w_mm"]').value = String(b.w_mm);
+            }
+            showPreview();
+          };
+          grip.addEventListener('pointermove', move);
+          grip.addEventListener('pointerup', up);
+          grip.addEventListener('pointercancel', up);
+        });
+        svg.append(grip);
       });
       svg.setAttribute('overflow', 'hidden');
-      preview.append(svg, document.createTextNode(body.width_mm + ' x ' + body.height_mm + ' mm' + ', texts placed freely: drag a text to move it' + (body.rotated ? '; shown as it is read (it prints turned by 180 degrees)' : '')));
+      preview.append(svg, document.createTextNode(body.width_mm + ' x ' + body.height_mm + ' mm' + ', texts placed freely: drag a text to move it, its right edge to wrap it' + (body.rotated ? '; shown as it is read (it prints turned by 180 degrees)' : '')));
     };
     const message = element('p', 'small mb-0');
     const buttons = element('div', 'planned-dialog-buttons');
