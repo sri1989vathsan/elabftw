@@ -8,7 +8,8 @@
     "summary": "A placed label text can have a width: its words then go onto several lines inside it.",
     "details": [
       "Drag the orange handle on the right edge of a text, or type a wrap width in mm.",
-      "Bold and italic parts keep their style on the next line. Empty width = one line, as before."
+      "A text with no width wraps at the right edge of the label, so a long text no longer runs off it.",
+      "Bold and italic parts keep their style on the next line."
     ]
   },
   {
