@@ -1,5 +1,17 @@
 [
   {
+    "id": "label-text-wrap",
+    "date": "2026-11-29",
+    "area": "Others",
+    "featured": false,
+    "title": "Wrap label texts onto several lines",
+    "summary": "A placed label text can have a width: its words then go onto several lines inside it.",
+    "details": [
+      "Drag the orange handle on the right edge of a text, or type a wrap width in mm.",
+      "Bold and italic parts keep their style on the next line. Empty width = one line, as before."
+    ]
+  },
+  {
     "id": "label-free-layout",
     "date": "2026-11-28",
     "area": "Others",
