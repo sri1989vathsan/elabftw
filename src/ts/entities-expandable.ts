@@ -954,6 +954,15 @@ export function mountExpandableTable(rootElement: HTMLElement | null, order: str
     document.head.append(script);
   });
   transferGroup.append(fromOrderButton, readsButton, exportButton, importButton);
+  // names in a pasted table or a CSV become parent links between entries that exist: the dialog is web/lineage-bulk.js (Database only)
+  const lineageSheetButton = el('button', 'btn btn-secondary btn-sm mr-2');
+  lineageSheetButton.type = 'button';
+  lineageSheetButton.append(el('i', 'fas fa-sitemap fa-fw mr-1'), document.createTextNode('Lineage from a sheet'));
+  lineageSheetButton.title = 'Link entries to their parents from a table of names (pasted or a CSV file)';
+  lineageSheetButton.addEventListener('click', () => {
+    (window as unknown as { LineageBulk?: { openSheet: () => void } }).LineageBulk?.openSheet();
+  });
+  transferGroup.prepend(lineageSheetButton);
   toolbar.append(transferGroup, exportMenu);
   // the rows ticked can be sent to an order (the sequences of primers are written in its notes)
   // what can be done with the ticked rows: one menu, "Actions on selected", that appears when rows are ticked

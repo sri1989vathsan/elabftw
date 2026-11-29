@@ -12,6 +12,7 @@ services:
       - ./web/sequence-viewer:/elabftw/web/sequence-viewer:ro
       - ./web/lineage.php:/elabftw/web/lineage.php:ro
       - ./web/lineage-bulk.php:/elabftw/web/lineage-bulk.php:ro
+      - ./web/lineage-sheet.php:/elabftw/web/lineage-sheet.php:ro
       - ./web/lineage-bulk.inc.php:/elabftw/web/lineage-bulk.inc.php:ro
       - ./web/lineage-bulk.js:/elabftw/web/lineage-bulk.js:ro
       - ./web/lineage.js:/elabftw/web/lineage.js:ro
