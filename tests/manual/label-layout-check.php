@@ -97,9 +97,12 @@ if ($canDraw) {
 // wrap: a width (w_mm) puts the words on several lines, each at the next line height; no width = one line as before
 $wrapBoxes = LabelFreeLayout::clean(array(array('text' => 'alpha beta gamma delta', 'x_mm' => 2, 'y_mm' => 1, 'size_mm' => 2.5, 'w_mm' => 14)));
 $ok('clean: w_mm is kept and clamped', $wrapBoxes[0]['w_mm'] === 14.0 && LabelFreeLayout::clean(array(array('text' => 'a', 'w_mm' => 999)))[0]['w_mm'] === 120.0);
-$one = LabelFreeLayout::render(LabelFreeLayout::clean(array(array('text' => 'alpha beta gamma delta', 'x_mm' => 2, 'y_mm' => 1, 'size_mm' => 2.5))), $label, $values, $fields, $draw);
+$one = LabelFreeLayout::render(LabelFreeLayout::clean(array(array('text' => 'alpha beta', 'x_mm' => 2, 'y_mm' => 1, 'size_mm' => 2.5))), $label, $values, $fields, $draw);
 $w = LabelFreeLayout::render($wrapBoxes, $label, $values, $fields, $draw);
-$ok('wrap: no width = one line', count($one['zpl']) === 1, json_encode($one['zpl']));
+$ok('wrap: no width and it fits = one line', count($one['zpl']) === 1, json_encode($one['zpl']));
+$edge = LabelFreeLayout::render(LabelFreeLayout::clean(array(array('text' => 'one two three four five six seven eight nine ten', 'x_mm' => 20, 'y_mm' => 1, 'size_mm' => 2.5))), $label, $values, $fields, $draw);
+$ok('wrap at the edge: a long text with no width goes onto several lines', count($edge['zpl']) >= 2, json_encode($edge['zpl']));
+$ok('wrap at the edge: no line passes the right edge of the label', max(array_map(static fn(array $e): int => $e['x'] + (int) ceil(mb_strlen($e['text']) * $dots(2.5) * 0.56), $edge['elements'])) <= 366 + 1 || count(explode(' ', $edge['elements'][0]['text'])) === 1, json_encode($edge['elements']));
 $ok('wrap: a width makes several lines', count($w['zpl']) >= 2, json_encode($w['zpl']));
 $wsz = $dots(2.5);
 $ok('wrap: the lines are at the same x, one line height apart', preg_match_all('/\^FT(\d+),(\d+)/', implode('', $w['zpl']), $mm) >= 2 && $mm[1][0] === $mm[1][1] && (int) $mm[2][1] - (int) $mm[2][0] === (int) ceil($wsz * 1.15), json_encode($mm));

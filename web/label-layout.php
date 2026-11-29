@@ -41,7 +41,7 @@ use function trim;
 /**
  * Free placement of the texts of a label (fork-only; used by label-print.php). Each text is a box the user drags anywhere in the preview of the
  * print dialog (label-dialog.js): {text, x_mm, y_mm, size_mm, w_mm}, x/y the top-left corner of the text as the label is read, size_mm the text height
- * (0 = that of the format), w_mm the width the text wraps at (0 = one line, no wrap). A format can keep a layout (registry_label_formats.label_free_layout, migration 162). Without a layout the label is
+ * (0 = that of the format), w_mm the width the text wraps at (0 = no width of its own: it wraps at the right edge of the label when it is too long). A format can keep a layout (registry_label_formats.label_free_layout, migration 162). Without a layout the label is
  * the stacked lines of label-print.php, as before.
  *
  * A text keeps the mixed styles of label-markup.php (** bold, * italic, [big], [small]) and the {fields} of the entry; a text whose field is
@@ -150,13 +150,20 @@ final class LabelFreeLayout
                 ? (int) $draw['advance']($t, $pieceSize($p), array('bold' => $p['bold'], 'italic' => $p['italic']))
                 : (int) ceil(mb_strlen($t) * $size * 0.56);
             // a width (w_mm) wraps the text onto several lines at the spaces; 0 = one line. A word longer than the width keeps its own line.
-            $maxW = $box['w_mm'] > 0 ? max(8, $dots($box['w_mm'])) : 0;
+            // with no width of its own a text wraps at the right edge of the label, so a long text never runs off it
+            $explicit = $box['w_mm'] > 0;
+            $maxW = $explicit ? max(8, $dots($box['w_mm'])) : max(8, $width - $x - max(0, (int) $label['off_x']));
+            $total = 0;
+            foreach ($pieces as $piece) {
+                $total += $measure($piece['text'], $piece);
+            }
+            $split = $total > $maxW;
             $lines = array(array());
             $widths = array(0);
             foreach ($pieces as $piece) {
-                foreach ($maxW > 0 ? (preg_split('/(?<= )/u', $piece['text'], -1, PREG_SPLIT_NO_EMPTY) ?: array()) : array($piece['text']) as $word) {
+                foreach ($split ? (preg_split('/(?<= )/u', $piece['text'], -1, PREG_SPLIT_NO_EMPTY) ?: array()) : array($piece['text']) as $word) {
                     $last = count($lines) - 1;
-                    if ($maxW > 0 && $widths[$last] > 0 && $widths[$last] + $measure(rtrim($word), $piece) > $maxW) {
+                    if ($split && $widths[$last] > 0 && $widths[$last] + $measure(rtrim($word), $piece) > $maxW) {
                         $lines[] = array();
                         $widths[] = 0;
                         ++$last;
@@ -165,8 +172,8 @@ final class LabelFreeLayout
                     $widths[$last] += $measure($word, $piece);
                 }
             }
-            $lines = array_values(array_filter(array_map(static function (array $line) use ($maxW): array {
-                if ($maxW > 0 && $line !== array()) {
+            $lines = array_values(array_filter(array_map(static function (array $line) use ($split): array {
+                if ($split && $line !== array()) {
                     $line[count($line) - 1]['text'] = rtrim($line[count($line) - 1]['text']);
                 }
                 return array_values(array_filter($line, static fn(array $p): bool => $p['text'] !== ''));
@@ -224,7 +231,7 @@ final class LabelFreeLayout
                 $widest = max($widest, max(8, (int) ceil(mb_strlen($plain) * $size * 0.56)));
             }
             // the outline in the preview: the wrap width when there is one, else the widest line
-            $out['rects'][] = array('box' => $index, 'x' => $x, 'y' => $y, 'w' => $maxW > 0 ? max($maxW, 8) : $widest, 'h' => max(1, count($lines)) * $lineH, 'wrap' => $maxW > 0);
+            $out['rects'][] = array('box' => $index, 'x' => $x, 'y' => $y, 'w' => $explicit ? $maxW : $widest, 'h' => max(1, count($lines)) * $lineH, 'wrap' => $explicit);
         }
         return $out;
     }
