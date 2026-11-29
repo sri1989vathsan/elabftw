@@ -292,5 +292,20 @@
     ],
     "image": "lineage-bulk.png",
     "imageAlt": "The Lineage dialog over the Database list: three ticked entries, the parent to add, and a preview of three new links with an Apply button"
+  },
+  {
+    "id": "lineage-sheet",
+    "date": "2026-11-29",
+    "area": "Database",
+    "featured": false,
+    "title": "Lineage from a sheet",
+    "summary": "Paste a table of names, or choose a CSV file, and the entries get their parents in one go.",
+    "details": [
+      "Database list, Lineage from a sheet: one column names the entry, another what it comes from. Several parents in a cell are separated by ; or ,.",
+      "Entries are found by their title, whatever the case or spaces; write #123 to name one exactly. A name that matches nothing, or two entries, is listed and never guessed.",
+      "Preview first, nothing is saved until you apply. Links the sheet does not mention are left alone, and Undo takes the new ones away. Make the entries with Import first."
+    ],
+    "image": "lineage-sheet.png",
+    "imageAlt": "The Lineage from a sheet dialog: a pasted table with Entry, Derived from and Notes columns, and a preview of three new links and one name that did not match"
   }
 ]
