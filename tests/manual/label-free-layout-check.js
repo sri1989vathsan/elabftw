@@ -88,8 +88,10 @@ window.labelFreeLayoutCheck = async function labelFreeLayoutCheck() {
   const wrapped = await dry({ format: formatId, custom: 'x', boxes: [{ text: 'alpha beta gamma delta epsilon', x_mm: 1, y_mm: 1, size_mm: 2.5, w_mm: 12 }] });
   ok('a wrap width makes several lines in the ZPL', (wrapped.zpl.match(/\^FT/g) || []).length >= 2, (wrapped.zpl || '').slice(0, 200));
   ok('the outline is as wide as the wrap width', wrapped.boxes && wrapped.boxes[0] && Math.abs(wrapped.boxes[0].w - Math.round(12 * wrapped.width / Number(wrapped.width_mm))) <= 1, JSON.stringify(wrapped.boxes));
-  const unwrapped = await dry({ format: formatId, custom: 'x', boxes: [{ text: 'alpha beta gamma delta epsilon', x_mm: 1, y_mm: 1, size_mm: 2.5, w_mm: 0 }] });
-  ok('no wrap width = one line', (unwrapped.zpl.match(/\^FT/g) || []).length === 1, '');
+  const unwrapped = await dry({ format: formatId, custom: 'x', boxes: [{ text: 'alpha beta', x_mm: 1, y_mm: 1, size_mm: 2.5, w_mm: 0 }] });
+  ok('no wrap width and it fits = one line', (unwrapped.zpl.match(/\^FT/g) || []).length === 1, '');
+  const edge = await dry({ format: formatId, custom: 'x', boxes: [{ text: 'one two three four five six seven eight nine ten', x_mm: 1, y_mm: 1, size_mm: 2.5, w_mm: 0 }] });
+  ok('no wrap width and too long = wraps at the right edge of the label', (edge.zpl.match(/\^FT/g) || []).length >= 2, (edge.zpl || '').slice(0, 200));
   // off again: exactly the label of before
   toggle.click();
   await sleep(300);
