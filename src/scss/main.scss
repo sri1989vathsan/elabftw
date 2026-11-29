@@ -9836,6 +9836,12 @@ input[type='color'] {
   z-index: 1035;
 }
 
+// An HTML tool open in the right sidebar: the column of scroll buttons moves to its left edge, instead of lying on top of the tool
+// (the tool's own buttons and the columns at the right of its tables were hidden behind it).
+body.html-tool-workspace-open:not(.html-tool-workspace-is-maximized) .floating-middle-right {
+  right: calc(var(--html-tool-workspace-width, 46vw) + 0.8%);
+}
+
 .scroll-button {
   align-items: center;
   display: flex;
