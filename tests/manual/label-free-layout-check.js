@@ -61,15 +61,15 @@ window.labelFreeLayoutCheck = async function labelFreeLayoutCheck() {
   const boxes = rows().map(r => ({ text: r.querySelector('input[type="text"]').value, x_mm: Number(r.querySelector('[data-key="x_mm"]').value), y_mm: Number(r.querySelector('[data-key="y_mm"]').value), size_mm: Number(r.querySelector('[data-key="size_mm"]').value) || 0 }));
   const free = await dry({ format: formatId, custom: 'Left one\nRight one', boxes });
   ok('the dry run is in free placement', free.free === true && free.boxes.length === 2, JSON.stringify(free).slice(0, 200));
-  const formats = await fetch('label-print.php', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } }).then(r => r.json()).catch(() => ({}));
-  const chosenFormat = (formats.formats || []).find(f => Number(f.id) === formatId) || (formats.formats || []).find(f => Number(f.is_default)) || {};
-  const offsetXmm = Number(chosenFormat.offset_x_mm) || 0;
+  // the format's printer offset (offset_x_mm) moves the print, not the preview; any user can read it from a dry run of a text at x = 0
+  // (the admin-only formats listing is not needed)
+  const probe = await dry({ format: formatId, custom: 'x', boxes: [{ text: 'x', x_mm: 0, y_mm: 0, size_mm: 2 }] });
+  const probeX = Number(((probe.zpl.match(/\^FT(\d+),/) || [])[1]));
+  const offPx = probe.rotated ? probe.width - probeX : probeX;
   const dpm = free.width / Number(free.width_mm);
   const fts = (free.zpl.match(/\^FT(\d+),(\d+)/g) || []).map(m => m.slice(3).split(',').map(Number));
   boxes.forEach((b, i) => {
     const xd = Math.round(b.x_mm * dpm);
-    // the format's printer offset (offset_x_mm) moves the print, not the preview
-    const offPx = Math.round(offsetXmm * dpm);
     const want = free.rotated ? free.width - xd - offPx : xd + offPx;
     ok(`ZPL x of text ${i + 1} is its dragged x (${b.x_mm} mm)`, fts[i] && Math.abs(fts[i][0] - want) <= 1, JSON.stringify({ ft: fts[i], want }));
     ok(`preview outline ${i + 1} is at the same x / y`, Math.abs(free.boxes[i].x - xd) <= 1 && Math.abs(free.boxes[i].y - Math.round(b.y_mm * dpm)) <= 1, JSON.stringify(free.boxes[i]));
