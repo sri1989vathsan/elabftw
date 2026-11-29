@@ -65,6 +65,7 @@ async function spreadsheetSoak(options = {}) {
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'lineage-roles-and-query');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'lineage-experiments-resources');
   if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'lineage-bulk');
+  if (!options.scenarios) config.scenarios.splice(config.scenarios.indexOf('mixed'), 0, 'lineage-sheet');
   const api = window.elabftwSpreadsheetDiagnostics;
   if (!api) throw new Error('The spreadsheet diagnostics are not loaded: open an experiment in edit mode.');
   const editor = tinymce.activeEditor;
@@ -1523,6 +1524,48 @@ async function spreadsheetSoak(options = {}) {
         for (const id of ids) await call('DELETE', `api/v2/inventory/${id}`).catch(() => {});
       }
       note('lineage-bulk');
+    },
+    // Lineage from a sheet (Database list, "Lineage from a sheet"; lineage-sheet.php): names become parent links between entries that exist; a preview saves
+    // nothing, a name that matches nothing or two entries is said and never guessed, the other pairs still go through, and undo takes the links away.
+    // API only; lineage-sheet-check.js is the page-level version with the dialog.
+    async 'lineage-sheet'() {
+      const table = 'lineage sheet';
+      context = 'lineage-sheet';
+      const csrf = document.querySelector('meta[name=csrf-token]').content;
+      const call = async (method, path, body) => {
+        const r = await fetch(path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf }, body: body ? JSON.stringify(body) : undefined });
+        let json = null; try { json = await r.json(); } catch (e) { /* no body */ }
+        return { status: r.status, loc: r.headers.get('Location'), json };
+      };
+      const modules = await call('GET', 'lineage-query.php?modules=1');
+      if (modules.status === 404 || !modules.json || !modules.json.modules || !modules.json.modules.length) { note('lineage-sheet (skipped: no Database here)'); return; }
+      const ids = [];
+      const problem = text => dataLoss.push({ context, table, problem: text });
+      try {
+        const make = async title => {
+          const r = await call('POST', 'api/v2/inventory', { category: modules.json.modules[0].id, title, register: 'none' });
+          const id = Number(String(r.loc).split('/').pop());
+          if (id) ids.push(id);
+          return id;
+        };
+        const [p, k1, k2] = [await make('SOAKSHEET parent'), await make('SOAKSHEET child 1'), await make('SOAKSHEET Child  2')];
+        await make('SOAKSHEET twin'); await make('SOAKSHEET twin');
+        if (!p || !k1 || !k2) { problem('could not make the entries'); return; }
+        const rows = [{ child: 'soaksheet child 1', parents: ['SOAKSHEET parent'] }, { child: 'SOAKSHEET child 2', parents: ['SOAKSHEET parent', 'nothing like it'] }, { child: 'SOAKSHEET twin', parents: ['SOAKSHEET parent'] }];
+        const sheet = mode => call('POST', 'lineage-sheet.php', { mode, rows, role: '' });
+        const parents = async id => (((await call('GET', `lineage.php?entry=${id}`)).json || {}).parents || []).map(x => x.id).join();
+        const preview = await sheet('preview');
+        const states = ((preview.json || {}).results || []).map(r => r.state + (r.reason ? '/' + r.reason : '')).join();
+        if (states !== 'new,new,unresolved/not-found,unresolved/ambiguous') problem('preview said ' + states);
+        if (await parents(k1) !== '') problem('a preview saved a link');
+        const applied = await sheet('apply');
+        if (await parents(k1) !== String(p) || await parents(k2) !== String(p)) problem('apply did not make the links (case and spaces of a title must not matter)');
+        const back = await call('POST', 'lineage-bulk.php', { mode: 'undo', pairs: (applied.json || {}).undo || [] });
+        if (back.status !== 200 || await parents(k1) !== '' || await parents(k2) !== '') problem('undo did not take the links away');
+      } finally {
+        for (const id of ids) await call('DELETE', `api/v2/inventory/${id}`).catch(() => {});
+      }
+      note('lineage-sheet');
     },
     // Lineage of experiments and resources (inventory branch only; skipped where lineage.php does not know the kinds, e.g. the orders stack): parents
     // added by hand show on both ends, a loop and a parent that is no entry of the kind are refused, a deleted parent is a "removed" node, and a
