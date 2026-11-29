@@ -32,7 +32,7 @@ $fields = array('Lot' => 'L-22', 'Empty' => '');
 
 // clean: clamps, drops what is not a box, keeps at most 12
 $c = LabelFreeLayout::clean(array(array('text' => "a\nb", 'x_mm' => -3, 'y_mm' => 500, 'size_mm' => 99), 'junk', array('text' => 'c', 'x_mm' => 'x')));
-$ok('clean: newline becomes a space, x/y/size clamped', $c[0] === array('text' => 'a b', 'x_mm' => 0.0, 'y_mm' => 200.0, 'size_mm' => 20.0), json_encode($c));
+$ok('clean: newline becomes a space, x/y/size clamped', $c[0] === array('text' => 'a b', 'x_mm' => 0.0, 'y_mm' => 200.0, 'size_mm' => 20.0, 'w_mm' => 0.0), json_encode($c));
 $ok('clean: a non-box is dropped, a bad number is 0', count($c) === 2 && $c[1]['x_mm'] === 0.0, json_encode($c));
 $ok('clean: at most 12 boxes', count(LabelFreeLayout::clean(array_fill(0, 20, array('text' => 'x')))) === 12);
 $ok('clean: a JSON string (the saved column) is read', LabelFreeLayout::clean('[{"text":"t","x_mm":1,"y_mm":2}]')[0]['y_mm'] === 2.0);
@@ -93,5 +93,25 @@ if ($canDraw) {
     $ok('styled turned: the bitmap is not the upright one (it is turned)', $st['zpl'][0] !== $s['zpl'][0]);
 } else {
     echo "skip styled checks: GD or the DejaVu font is missing (set LABEL_FONT_DIR)\n";
+}
+// wrap: a width (w_mm) puts the words on several lines, each at the next line height; no width = one line as before
+$wrapBoxes = LabelFreeLayout::clean(array(array('text' => 'alpha beta gamma delta', 'x_mm' => 2, 'y_mm' => 1, 'size_mm' => 2.5, 'w_mm' => 14)));
+$ok('clean: w_mm is kept and clamped', $wrapBoxes[0]['w_mm'] === 14.0 && LabelFreeLayout::clean(array(array('text' => 'a', 'w_mm' => 999)))[0]['w_mm'] === 120.0);
+$one = LabelFreeLayout::render(LabelFreeLayout::clean(array(array('text' => 'alpha beta gamma delta', 'x_mm' => 2, 'y_mm' => 1, 'size_mm' => 2.5))), $label, $values, $fields, $draw);
+$w = LabelFreeLayout::render($wrapBoxes, $label, $values, $fields, $draw);
+$ok('wrap: no width = one line', count($one['zpl']) === 1, json_encode($one['zpl']));
+$ok('wrap: a width makes several lines', count($w['zpl']) >= 2, json_encode($w['zpl']));
+$wsz = $dots(2.5);
+$ok('wrap: the lines are at the same x, one line height apart', preg_match_all('/\^FT(\d+),(\d+)/', implode('', $w['zpl']), $mm) >= 2 && $mm[1][0] === $mm[1][1] && (int) $mm[2][1] - (int) $mm[2][0] === (int) ceil($wsz * 1.15), json_encode($mm));
+$ok('wrap: all the words are printed, in order', implode(' ', array_map(static fn(string $z): string => preg_match('/\^FD(.*)\^FS/', $z, $m2) ? $m2[1] : '', $w['zpl'])) === 'alpha beta gamma delta', json_encode($w['zpl']));
+$ok('wrap: the outline is the width wide and covers all lines', $w['rects'][0]['w'] === $dots(14) && $w['rects'][0]['h'] === count($w['zpl']) * (int) ceil($wsz * 1.15) && $w['rects'][0]['wrap'] === true, json_encode($w['rects'][0]));
+$ok('wrap: every preview line belongs to the box', count($w['elements']) === count($w['zpl']) && $w['elements'][1]['box'] === 0);
+$ok('wrap: no line is wider than the width (printer font estimate)', max(array_map(static fn(array $e): int => (int) ceil(mb_strlen($e['text']) * $wsz * 0.56), $w['elements'])) <= $dots(14) || count(explode(' ', $w['elements'][0]['text'])) === 1);
+$wt = LabelFreeLayout::render($wrapBoxes, array('rotated' => true) + $label, $values, $fields, $draw);
+$ok('wrap turned: the first line is the lowest one when read (^A0I)', count($wt['zpl']) === count($w['zpl']) && preg_match('/\^FT(\d+),(\d+)\^A0I/', $wt['zpl'][0], $m3) === 1 && preg_match('/\^FT(\d+),(\d+)\^A0I/', $wt['zpl'][1], $m4) === 1 && (int) $m4[2] < (int) $m3[2]);
+if ($canDraw) {
+    $sw = LabelFreeLayout::render(LabelFreeLayout::clean(array(array('text' => '**Bold words here** and *italic* words', 'x_mm' => 2, 'y_mm' => 1, 'size_mm' => 2.5, 'w_mm' => 16))), $label, $values, $fields, $draw);
+    $ok('wrap styled: several pictures, a bold span keeps its style on the next line', count($sw['elements']) >= 2 && $sw['elements'][1]['pieces'][0]['bold'] === true, json_encode(array_map(static fn(array $e): array => array_diff_key($e, array('src' => 1)), $sw['elements'])));
+    $ok('wrap styled: no picture is wider than the width', max(array_map(static fn(array $e): int => $e['w'], $sw['elements'])) <= $dots(16) + 2 || count($sw['elements'][0]['pieces']) === 1, json_encode(array_map(static fn(array $e): int => $e['w'], $sw['elements'])));
 }
 exit($fail === 0 ? 0 : 1);
