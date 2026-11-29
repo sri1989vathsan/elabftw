@@ -13,7 +13,7 @@ window.labelFreeLayoutCheck = async function labelFreeLayoutCheck() {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const waitFor = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await sleep(150); } return fn(); };
   const token = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
-  const dry = body => fetch('label-print.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: JSON.stringify(Object.assign({ generic: true, dry: true, copies: 1, format: -1 }, body)) }).then(r => r.json());
+  const dry = body => fetch('label-print.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': token }, body: JSON.stringify(Object.assign({ generic: true, dry: true, copies: 1, format: -1 }, body)) }).then(r => r.json());
   document.querySelector('.planned-backdrop')?.remove();
   const item = document.querySelector('[data-print-label-open]');
   ok('the Tools menu has "Print label"', !!item, '');
@@ -61,11 +61,16 @@ window.labelFreeLayoutCheck = async function labelFreeLayoutCheck() {
   const boxes = rows().map(r => ({ text: r.querySelector('input[type="text"]').value, x_mm: Number(r.querySelector('[data-key="x_mm"]').value), y_mm: Number(r.querySelector('[data-key="y_mm"]').value), size_mm: Number(r.querySelector('[data-key="size_mm"]').value) || 0 }));
   const free = await dry({ format: formatId, custom: 'Left one\nRight one', boxes });
   ok('the dry run is in free placement', free.free === true && free.boxes.length === 2, JSON.stringify(free).slice(0, 200));
+  const formats = await fetch('label-print.php', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } }).then(r => r.json()).catch(() => ({}));
+  const chosenFormat = (formats.formats || []).find(f => Number(f.id) === formatId) || (formats.formats || []).find(f => Number(f.is_default)) || {};
+  const offsetXmm = Number(chosenFormat.offset_x_mm) || 0;
   const dpm = free.width / Number(free.width_mm);
   const fts = (free.zpl.match(/\^FT(\d+),(\d+)/g) || []).map(m => m.slice(3).split(',').map(Number));
   boxes.forEach((b, i) => {
     const xd = Math.round(b.x_mm * dpm);
-    const want = free.rotated ? free.width - xd : xd;
+    // the format's printer offset (offset_x_mm) moves the print, not the preview
+    const offPx = Math.round(offsetXmm * dpm);
+    const want = free.rotated ? free.width - xd - offPx : xd + offPx;
     ok(`ZPL x of text ${i + 1} is its dragged x (${b.x_mm} mm)`, fts[i] && Math.abs(fts[i][0] - want) <= 1, JSON.stringify({ ft: fts[i], want }));
     ok(`preview outline ${i + 1} is at the same x / y`, Math.abs(free.boxes[i].x - xd) <= 1 && Math.abs(free.boxes[i].y - Math.round(b.y_mm * dpm)) <= 1, JSON.stringify(free.boxes[i]));
   });
