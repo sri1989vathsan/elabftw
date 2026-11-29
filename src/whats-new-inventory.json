@@ -277,5 +277,20 @@
     ],
     "image": "lineage-experiments-resources.png",
     "imageAlt": "The Lineage section of an experiment as a graph: the experiment it repeats on the left, the experiment in the middle, a follow-up on the right"
+  },
+  {
+    "id": "lineage-bulk",
+    "date": "2026-11-29",
+    "area": "Database",
+    "featured": false,
+    "title": "Lineage for a whole selection",
+    "summary": "Tick entries in the Database list and give all of them the same parent, or the same daughter, in one go.",
+    "details": [
+      "Actions on selected, then Lineage…: add or remove a parent, or a daughter, for every ticked entry. Pick the entry and the role.",
+      "Preview first: each pair says new link, already linked, role changes, will be removed or blocked, with the reason. Nothing is saved until you apply.",
+      "Links you did not name are never touched. Loops and entries you cannot edit are blocked. Undo takes the whole change back."
+    ],
+    "image": "lineage-bulk.png",
+    "imageAlt": "The Lineage dialog over the Database list: three ticked entries, the parent to add, and a preview of three new links with an Apply button"
   }
 ]
