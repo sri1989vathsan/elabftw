@@ -124,6 +124,7 @@ window.labelFreeLayoutCheck = async function labelFreeLayoutCheck() {
   ok('free placement with those margins: all four lines are inside the preview panel', inside(), '');
   toggle.click();
   await sleep(800);
+  ok('text is not clipped at the label edge (visible outside the white part)', !dialog.querySelector('svg [clip-path]') && !dialog.querySelector('svg clipPath'), '');
   ok('stacked mode: the margin frame and its four drag handles are drawn', !!frameRect() && dialog.querySelectorAll('svg line').length === 4, dialog.querySelectorAll('svg line').length);
   document.querySelector('.planned-backdrop')?.remove();
   return { pass: results.every(r => r.ok), results };

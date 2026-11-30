@@ -560,14 +560,7 @@
       svg.style.overflow = 'visible';
       const group = document.createElementNS(SVGNS, 'g');
       freeState.body = body;
-      const clip = document.createElementNS(SVGNS, 'clipPath');
-      clip.setAttribute('id', 'label-clip-' + Math.random().toString(36).slice(2));
-      const clipRect = document.createElementNS(SVGNS, 'rect');
-      clipRect.setAttribute('width', body.width);
-      clipRect.setAttribute('height', body.height);
-      clip.append(clipRect);
-      svg.append(clip);
-      group.setAttribute('clip-path', 'url(#' + clip.getAttribute('id') + ')');
+      // no clipping: text that reaches past the label edge (a negative margin, a long line) stays visible, so it can be seen and fixed
       // free placement: the drawing of each text in its own group, so that it moves with the pointer while it is dragged
       const boxGroups = {};
       body.elements.forEach(function (item) {

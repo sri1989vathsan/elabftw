@@ -1,5 +1,16 @@
 [
   {
+    "id": "label-text-outside",
+    "date": "2026-11-30",
+    "area": "Others",
+    "featured": false,
+    "title": "Label preview shows text outside the label",
+    "summary": "Text that reaches past the label edge is no longer cut off in the preview, so you can see it.",
+    "details": [
+      "A negative margin or a long line now shows beyond the white label area in the Print a label preview."
+    ]
+  },
+  {
     "id": "label-templates",
     "date": "2026-11-30",
     "area": "Others",
