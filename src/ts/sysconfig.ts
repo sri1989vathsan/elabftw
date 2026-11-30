@@ -17,6 +17,7 @@ import $ from 'jquery';
 import { SemverCompare } from './SemverCompare.class';
 import { on } from './handlers';
 import { showModalAndFocusFirstInput } from './common';
+import { askConfirm } from './confirm-dialog';
 
 function updateTsFieldsVisibility(select: HTMLSelectElement) {
   const noAccountTsa = ['dfn', 'digicert', 'sectigo', 'globalsign'];
@@ -71,6 +72,7 @@ interface AdminHtmlTool {
   updated_at: string;
   uploaded_by_name?: string | null;
   launch_url: string;
+  bundled_key?: string | null;
 }
 
 async function uploadHtmlTool(formData: FormData, toolId?: number): Promise<void> {
@@ -223,6 +225,32 @@ function createHtmlToolAdminRow(tool: AdminHtmlTool): HTMLTableRowElement {
     input.click();
   });
 
+  // a tool that ships with this build: copy the shipped HTML over the installed one (old uploads keep their id, name and on/off)
+  let updateBundled: HTMLButtonElement | null = null;
+  if (tool.bundled_key) {
+    updateBundled = document.createElement('button');
+    updateBundled.type = 'button';
+    updateBundled.className = 'btn btn-outline-secondary html-tool-update-bundled';
+    updateBundled.title = 'Update to the bundled version';
+    updateBundled.setAttribute('aria-label', `Update ${tool.name} to the bundled version`);
+    updateBundled.innerHTML = '<i class="fas fa-rotate fa-fw"></i>';
+    const updateButton = updateBundled;
+    updateButton.addEventListener('click', async () => {
+      if (!await askConfirm(`Replace the files of “${tool.name}” by the version that ships with eLabFTW? Its name and on/off setting stay.`, 'Update')) return;
+      updateButton.disabled = true;
+      try {
+        await ApiC.patch(`html_tools/${tool.id}`, { update_to_bundled: true });
+        notify.success();
+        window.dispatchEvent(new CustomEvent('html-tools-changed'));
+        await loadHtmlToolsAdmin();
+      } catch (error) {
+        notify.error(error instanceof Error ? error.message : 'Could not update the HTML tool.');
+      } finally {
+        updateButton.disabled = false;
+      }
+    });
+  }
+
   const remove = document.createElement('button');
   remove.type = 'button';
   remove.className = 'btn btn-outline-danger';
@@ -236,7 +264,9 @@ function createHtmlToolAdminRow(tool: AdminHtmlTool): HTMLTableRowElement {
   });
   // a tool that is off is not opened (it would only download): the download button is the way to read it
   if (tool.enabled === 1) actionGroup.append(open);
-  actionGroup.append(download, edit, replace, remove);
+  actionGroup.append(download, edit, replace);
+  if (updateBundled) actionGroup.append(updateBundled);
+  actionGroup.append(remove);
   actionsCell.append(actionGroup);
   row.append(enabledCell, nameCell, versionCell, updatedCell, actionsCell);
   return row;

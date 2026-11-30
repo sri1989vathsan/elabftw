@@ -250,6 +250,9 @@ final class HtmlTools extends AbstractRest
             }
         }
         $this->requester->isSysadminOrExplode();
+        if (!empty($params['update_to_bundled'])) {
+            return $this->updateToBundled($tool);
+        }
         $updates = array();
         $bindings = array();
         if (array_key_exists('name', $params)) {
@@ -407,10 +410,53 @@ final class HtmlTools extends AbstractRest
         return $path;
     }
 
+    /** The key in BUNDLED of the tool a name belongs to ("Transfection Batch Calculator" and "... (bundled)" are the same tool), or null. */
+    private function bundledKeyOf(string $name): ?string
+    {
+        $plain = static fn(string $n): string => strtolower(trim(str_replace('(bundled)', '', $n)));
+        foreach (self::BUNDLED as $key => $definition) {
+            if ($plain($name) === $plain($definition['name'])) {
+                return $key;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Replaces the files of an installed tool by the version that ships with this build (src/html-tools-bundled/).
+     * Id, name, description and the enabled switch are kept: only the HTML changes.
+     */
+    private function updateToBundled(array $tool): array
+    {
+        $key = $this->bundledKeyOf((string) $tool['name']);
+        if ($key === null) {
+            throw new ImproperActionException('This tool has no bundled version to update to.');
+        }
+        $definition = self::BUNDLED[$key];
+        $path = dirname(__DIR__) . '/html-tools-bundled/' . $definition['file'];
+        $file = new UploadedFile($path, $definition['file'], 'text/html', null, true);
+        $package = $this->inspectPackage($file);
+        $toolId = (int) $this->id;
+        $directory = $this->getToolDirectory($toolId);
+        // the shipped file was read and checked above; the old files go only now
+        $this->filesystem->deleteDirectory($directory);
+        try {
+            $this->installPackage($file, $package, $toolId);
+        } catch (Throwable $e) {
+            throw new ImproperActionException('Could not update the HTML tool.', previous: $e);
+        }
+        $req = $this->Db->prepare('UPDATE html_tools SET entrypoint = :entrypoint WHERE id = :id');
+        $req->bindValue(':entrypoint', $package['entrypoint']);
+        $req->bindValue(':id', $toolId, PDO::PARAM_INT);
+        $this->Db->execute($req);
+        return $this->readOne();
+    }
+
     private function addLaunchUrls(array $tools): array
     {
         foreach ($tools as &$tool) {
             $tool['enabled'] = (int) $tool['enabled'];
+            $tool['bundled_key'] = $this->bundledKeyOf((string) $tool['name']);
             $tool['launch_url'] = sprintf(
                 '/html-tools/%d/%s',
                 (int) $tool['id'],
