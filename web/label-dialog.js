@@ -465,15 +465,24 @@
       }
       const dotsPerMm = body.width / Number(body.width_mm);
       const m = body.margins;
+      // a margin line outside the label (negative margin, up to 10 mm) needs room around the drawing: the gap on each side is as large as the line is
+      // outside, so the four lines are always inside the preview panel and can be grabbed
+      const shown = Math.min(360, body.width) / body.width;
+      const room = function (v) { return 12 + Math.ceil(Math.max(0, -v) * shown); };
+      const gap = { top: room(m.top), right: room(m.right), bottom: room(m.bottom), left: room(m.left) };
+      svg.style.margin = gap.top + 'px ' + gap.right + 'px ' + gap.bottom + 'px ' + gap.left + 'px';
+      svg.style.maxWidth = 'calc(100% - ' + (gap.left + gap.right) + 'px)';
       const frame = document.createElementNS(SVGNS, 'rect');
       frame.setAttribute('x', m.left);
       frame.setAttribute('y', m.top);
       frame.setAttribute('width', Math.max(1, body.width - m.left - m.right));
       frame.setAttribute('height', Math.max(1, body.height - m.top - m.bottom));
       frame.setAttribute('fill', 'none');
-      frame.setAttribute('stroke', '#5b8def');
+      frame.dataset.labelMargins = '1';
+      frame.setAttribute('stroke', '#2f6fe4');
       frame.setAttribute('stroke-dasharray', '4 3');
-      frame.setAttribute('stroke-width', '1');
+      frame.setAttribute('stroke-width', '1.5');
+      frame.setAttribute('vector-effect', 'non-scaling-stroke');
       frame.style.pointerEvents = 'none';
       svg.append(frame);
       if (!draggable) {
@@ -492,7 +501,12 @@
         line.style.touchAction = 'none';
         line.addEventListener('pointerdown', function (event) {
           event.preventDefault();
-          line.setPointerCapture(event.pointerId);
+          // (a scripted pointer cannot be captured; the moves still reach the line)
+          try {
+            line.setPointerCapture(event.pointerId);
+          } catch (e) {
+            // no capture
+          }
           const box = svg.getBoundingClientRect();
           const scale = body.width / box.width;
           const current = { left: m.left / dotsPerMm, top: m.top / dotsPerMm, right: m.right / dotsPerMm, bottom: m.bottom / dotsPerMm };
