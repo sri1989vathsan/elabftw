@@ -1,5 +1,16 @@
 [
   {
+    "id": "label-fisher-default",
+    "date": "2026-11-30",
+    "area": "Others",
+    "featured": false,
+    "title": "Fisher label: new built-in values",
+    "summary": "A team without its own label format now starts with the Fisher label set as the lab uses it.",
+    "details": [
+      "33 x 15 mm, left margin 0.5, move right 3.0, extra text width 1.5; existing formats are not changed."
+    ]
+  },
+  {
     "id": "label-extra-text-width",
     "date": "2026-11-30",
     "area": "Others",
