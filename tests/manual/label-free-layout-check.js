@@ -83,11 +83,15 @@ window.labelFreeLayoutCheck = async function labelFreeLayoutCheck() {
   rows()[2].querySelector('button').click();
   ok('removing it leaves two', rows().length === 2, rows().length);
   // the margins are drawn while the texts are placed freely too, also a negative one (its line lies outside the label)
-  const frameRect = () => [...dialog.querySelectorAll('svg rect')].find(r => r.getAttribute('stroke') === '#5b8def');
+  const frameRect = () => dialog.querySelector('svg rect[data-label-margins]');
   const fr = frameRect();
   ok('free placement: the margin frame is drawn', !!fr, '');
   ok('free placement: the frame is at the margins of the format (also negative ones)', !!fr && free.margins && Math.abs(Number(fr.getAttribute('x')) - free.margins.left) <= 1 && Math.abs(Number(fr.getAttribute('width')) - (free.width - free.margins.left - free.margins.right)) <= 1, JSON.stringify({ x: fr && fr.getAttribute('x'), w: fr && fr.getAttribute('width'), m: free.margins }));
   ok('the preview shows what lies outside the label (overflow visible)', getComputedStyle(dialog.querySelector('svg')).overflow === 'visible', getComputedStyle(dialog.querySelector('svg')).overflow);
+  // all four margin lines lie inside the preview panel (also with margins of -10 mm: the drawing gets room for them), in free placement ...
+  const panel = () => dialog.querySelector('svg').parentElement;
+  const inside = () => { const f = frameRect(); if (!f) return false; const b = f.getBoundingClientRect(); const p = panel().getBoundingClientRect(); return b.left >= p.left && b.right <= p.right && b.top >= p.top && b.bottom <= p.bottom; };
+  ok('free placement: all four margin lines are inside the preview panel', inside(), '');
   // wrap: a width puts the words of a text onto several lines; the handle on the outline's right edge is there
   ok('every outline has a wrap handle on its right edge', dialog.querySelectorAll('svg rect[data-label-grip]').length === 2, dialog.querySelectorAll('svg rect[data-label-grip]').length);
   ok('every text has a wrap width input', rows().every(r => r.querySelector('[data-key="w_mm"]')), '');
@@ -105,6 +109,21 @@ window.labelFreeLayoutCheck = async function labelFreeLayoutCheck() {
   ok('turned off: the stacked label is unchanged (same ZPL)', after.zpl === before.zpl && after.free === false, '');
   ok('turned off: the text box is back', text.closest('label').hidden === false, '');
   await sleep(1200);
+  ok('stacked mode: all four margin lines are inside the preview panel', inside(), '');
+  // ... and when the left and top lines are dragged far outside the label (clamped to -10 mm), in the stacked mode and then in free placement
+  const dragFar = (line, dx, dy) => { const b = line.getBoundingClientRect(); const x = b.left + b.width / 2; const y = b.top + b.height / 2; line.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 9 })); line.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x + dx, clientY: y + dy, pointerId: 9 })); line.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x + dx, clientY: y + dy, pointerId: 9 })); };
+  const lines4 = () => [...dialog.querySelectorAll('svg line')];
+  dragFar(lines4()[0], -400, 0);
+  await sleep(1500);
+  dragFar(lines4()[2], 0, -400);
+  await sleep(1500);
+  ok('the drag took: left and top are -10.0 mm', /bottom: -10\.0 \/ -10\.0 \//.test(panel().textContent), panel().textContent.slice(-90));
+  ok('left and top dragged to -10 mm: the frame is still inside the preview panel', inside(), '');
+  toggle.click();
+  await sleep(1800);
+  ok('free placement with those margins: all four lines are inside the preview panel', inside(), '');
+  toggle.click();
+  await sleep(800);
   ok('stacked mode: the margin frame and its four drag handles are drawn', !!frameRect() && dialog.querySelectorAll('svg line').length === 4, dialog.querySelectorAll('svg line').length);
   document.querySelector('.planned-backdrop')?.remove();
   return { pass: results.every(r => r.ok), results };
