@@ -1711,14 +1711,14 @@ tr:first-child td {
 
     &:has(#entitySaveState[data-state='unsaved']) [data-action='update-entity-body']:not([data-redirect]),
     &:has(#entitySaveState[data-state='error']) [data-action='update-entity-body']:not([data-redirect]) {
-      background: var(--success, #28a745);
-      border-color: var(--success, #28a745);
-      color: #fff;
+      background: var(--save-ok, #397545);
+      border-color: var(--save-ok, #397545);
+      color: var(--save-ok-fg, #fff);
 
       &:hover,
       &:focus-visible {
-        background: color-mix(in srgb, var(--success, #28a745) 85%, #000);
-        color: #fff;
+        background: color-mix(in srgb, var(--save-ok, #397545) 85%, #000);
+        color: var(--save-ok-fg, #fff);
       }
     }
 
@@ -1760,7 +1760,7 @@ tr:first-child td {
 
       // saved is green (this rule is more specific than the plain .entity-save-state one and would keep it grey)
       &[data-state='saved'] {
-        color: var(--success, #28a745);
+        color: var(--save-ok, #397545);
         font-weight: 600;
       }
     }
@@ -2737,7 +2737,7 @@ h1:has(> #documentTitle) {
   white-space: nowrap;
 
   &[data-state='saved'] {
-    color: var(--success);
+    color: var(--save-ok, #397545);
   }
 
   &[data-state='offline'],

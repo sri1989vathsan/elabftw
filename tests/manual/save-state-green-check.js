@@ -30,6 +30,26 @@ window.saveStateGreenCheck = async function saveStateGreenCheck() {
     ok('saved: the Save button is not green (quiet)', !green(bg()), getComputedStyle(saveBtn).backgroundColor);
   }
   document.dispatchEvent(new CustomEvent('elabftw-save-state', { detail: { state: before || 'saved' } }));
+  // every palette, light and dark: saved is green and readable (button text against its green), unsaved is not green
+  const root = document.documentElement;
+  const keep = root.className;
+  const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  for (const dark of [false, true]) {
+    for (const pal of ['ocean', 'forest', 'plum', 'sunset', 'slate', 'rose', 'amber']) {
+      root.className = keep.replace(/theme-palette-\w+/g, '').replace(/\bdark-mode\b/g, '').trim() + ' theme-palette-' + pal + (dark ? ' dark-mode' : '');
+      const tag = pal + (dark ? ' dark' : ' light');
+      document.dispatchEvent(new CustomEvent('elabftw-save-state', { detail: { state: 'saved' } }));
+      ok(tag + ': the saved badge is green', green(rgb()), getComputedStyle(badge).color);
+      if (saveBtn) {
+        document.dispatchEvent(new CustomEvent('elabftw-save-state', { detail: { state: 'unsaved' } }));
+        const b = toRgba(getComputedStyle(saveBtn).backgroundColor);
+        ok(tag + ': the unsaved Save button is green with readable text (contrast >= 4.5)', green(b) && contrast(b, toRgba(getComputedStyle(saveBtn).color)) >= 4.5, getComputedStyle(saveBtn).backgroundColor + ' / ' + getComputedStyle(saveBtn).color);
+      }
+    }
+  }
+  root.className = keep;
+  document.dispatchEvent(new CustomEvent('elabftw-save-state', { detail: { state: before || 'saved' } }));
   off.remove();
   const bad = results.filter(r => !r.ok);
   console.table(results);

@@ -30,6 +30,9 @@
   --lightred: #ffc1b7;
   --dangerred: #82352b;
   --darkred: #7b1100;
+  // the green of "saved" / the Save button: the deep green of the forest palette, readable on every light palette
+  --save-ok: #397545;
+  --save-ok-fg: #fff;
   --green: #54aa08;
   --lessbrightorange: #ffe6b8;
   --brightorange: #ffa500;
@@ -86,6 +89,8 @@
 }
 
 .dark-mode {
+  --save-ok: #78c98b;
+  --save-ok-fg: #131313;
   --white: #131313;
   --mainbackground: #1e1e1e;
   --highlighted: #2a2a2a;
