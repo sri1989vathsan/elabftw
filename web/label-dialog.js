@@ -457,6 +457,76 @@
         return body;
       });
     };
+    // the margins as the label is read: dashed lines (also outside the label when a margin is negative); in the dialog's normal mode they can be dragged
+    // to change them, with the texts placed freely they are only shown (a text is placed by its own x / y)
+    const drawMargins = function (svg, body, draggable) {
+      if (!body.margins) {
+        return;
+      }
+      const dotsPerMm = body.width / Number(body.width_mm);
+      const m = body.margins;
+      const frame = document.createElementNS(SVGNS, 'rect');
+      frame.setAttribute('x', m.left);
+      frame.setAttribute('y', m.top);
+      frame.setAttribute('width', Math.max(1, body.width - m.left - m.right));
+      frame.setAttribute('height', Math.max(1, body.height - m.top - m.bottom));
+      frame.setAttribute('fill', 'none');
+      frame.setAttribute('stroke', '#5b8def');
+      frame.setAttribute('stroke-dasharray', '4 3');
+      frame.setAttribute('stroke-width', '1');
+      frame.style.pointerEvents = 'none';
+      svg.append(frame);
+      if (!draggable) {
+        preview.dataset.margins = [m.left, m.top, m.right, m.bottom].map(function (v) { return (Math.round(v / dotsPerMm * 10) / 10).toFixed(1); }).join(' / ');
+        return;
+      }
+      const handle = function (side, x1, y1, x2, y2, cursor) {
+        const line = document.createElementNS(SVGNS, 'line');
+        line.setAttribute('x1', x1);
+        line.setAttribute('y1', y1);
+        line.setAttribute('x2', x2);
+        line.setAttribute('y2', y2);
+        line.setAttribute('stroke', 'transparent');
+        line.setAttribute('stroke-width', '22');
+        line.style.cursor = cursor;
+        line.style.touchAction = 'none';
+        line.addEventListener('pointerdown', function (event) {
+          event.preventDefault();
+          line.setPointerCapture(event.pointerId);
+          const box = svg.getBoundingClientRect();
+          const scale = body.width / box.width;
+          const current = { left: m.left / dotsPerMm, top: m.top / dotsPerMm, right: m.right / dotsPerMm, bottom: m.bottom / dotsPerMm };
+          const move = function (e) {
+            const x = (e.clientX - box.left) * scale;
+            const y = (e.clientY - box.top) * scale;
+            const mm = { left: x, top: y, right: body.width - x, bottom: body.height - y }[side] / dotsPerMm;
+            current[side] = Math.round(Math.max(-10, Math.min(10, mm)) * 10) / 10;
+            edited = Object.assign({}, current);
+            const dots = function (v) { return v * dotsPerMm; };
+            const r = { left: dots(current.left), top: dots(current.top), right: dots(current.right), bottom: dots(current.bottom) };
+            frame.setAttribute('x', r.left);
+            frame.setAttribute('y', r.top);
+            frame.setAttribute('width', Math.max(1, body.width - r.left - r.right));
+            frame.setAttribute('height', Math.max(1, body.height - r.top - r.bottom));
+          };
+          const up = function () {
+            line.removeEventListener('pointermove', move);
+            line.removeEventListener('pointerup', up);
+            showPreview();
+          };
+          line.addEventListener('pointermove', move);
+          line.addEventListener('pointerup', up);
+        });
+        svg.append(line);
+      };
+      handle('left', m.left, 0, m.left, body.height, 'ew-resize');
+      handle('right', body.width - m.right, 0, body.width - m.right, body.height, 'ew-resize');
+      handle('top', 0, m.top, body.width, m.top, 'ns-resize');
+      handle('bottom', 0, body.height - m.bottom, body.width, body.height - m.bottom, 'ns-resize');
+      const mmOf = function (v) { return (Math.round(v / dotsPerMm * 10) / 10).toFixed(1); };
+      preview.dataset.margins = [m.left, m.top, m.right, m.bottom].map(mmOf).join(' / ');
+      
+    };
     // the label drawn as it will be printed: the same positions that go to the printer; a label read turned by 180 degrees is shown turned
     const SVGNS = 'http://www.w3.org/2000/svg';
     const draw = function (body) {
@@ -466,13 +536,24 @@
       svg.setAttribute('width', String(Math.min(360, body.width)));
       // a size in CSS too (an svg without one can collapse in a dialog): the label is shown at up to 360px wide, whatever the panel
       svg.style.width = Math.min(360, body.width) + 'px';
-      svg.style.maxWidth = '100%';
+      svg.style.maxWidth = 'calc(100% - 32px)';
       svg.style.height = 'auto';
       svg.style.border = '1px solid #888';
       svg.style.background = '#fff';
       svg.style.display = 'block';
+      // a margin can be negative (the line then lies outside the label): the svg shows what is outside, and room is left at the sides for it
+      svg.style.margin = '0 16px';
+      svg.style.overflow = 'visible';
       const group = document.createElementNS(SVGNS, 'g');
       freeState.body = body;
+      const clip = document.createElementNS(SVGNS, 'clipPath');
+      clip.setAttribute('id', 'label-clip-' + Math.random().toString(36).slice(2));
+      const clipRect = document.createElementNS(SVGNS, 'rect');
+      clipRect.setAttribute('width', body.width);
+      clipRect.setAttribute('height', body.height);
+      clip.append(clipRect);
+      svg.append(clip);
+      group.setAttribute('clip-path', 'url(#' + clip.getAttribute('id') + ')');
       // free placement: the drawing of each text in its own group, so that it moves with the pointer while it is dragged
       const boxGroups = {};
       body.elements.forEach(function (item) {
@@ -515,71 +596,11 @@
       }
       svg.append(group);
       if (body.free) {
+        drawMargins(svg, body, false);
         drawFreeBoxes(svg, body, boxGroups);
         return;
       }
-      // the margins, as the label is read: the dashed lines can be dragged to change them
-      if (body.margins) {
-        const dotsPerMm = body.width / Number(body.width_mm);
-        const m = body.margins;
-        const frame = document.createElementNS(SVGNS, 'rect');
-        frame.setAttribute('x', m.left);
-        frame.setAttribute('y', m.top);
-        frame.setAttribute('width', Math.max(1, body.width - m.left - m.right));
-        frame.setAttribute('height', Math.max(1, body.height - m.top - m.bottom));
-        frame.setAttribute('fill', 'none');
-        frame.setAttribute('stroke', '#5b8def');
-        frame.setAttribute('stroke-dasharray', '4 3');
-        frame.setAttribute('stroke-width', '1');
-        frame.style.pointerEvents = 'none';
-        svg.append(frame);
-        const handle = function (side, x1, y1, x2, y2, cursor) {
-          const line = document.createElementNS(SVGNS, 'line');
-          line.setAttribute('x1', x1);
-          line.setAttribute('y1', y1);
-          line.setAttribute('x2', x2);
-          line.setAttribute('y2', y2);
-          line.setAttribute('stroke', 'transparent');
-          line.setAttribute('stroke-width', '22');
-          line.style.cursor = cursor;
-          line.style.touchAction = 'none';
-          line.addEventListener('pointerdown', function (event) {
-            event.preventDefault();
-            line.setPointerCapture(event.pointerId);
-            const box = svg.getBoundingClientRect();
-            const scale = body.width / box.width;
-            const current = { left: m.left / dotsPerMm, top: m.top / dotsPerMm, right: m.right / dotsPerMm, bottom: m.bottom / dotsPerMm };
-            const move = function (e) {
-              const x = (e.clientX - box.left) * scale;
-              const y = (e.clientY - box.top) * scale;
-              const mm = { left: x, top: y, right: body.width - x, bottom: body.height - y }[side] / dotsPerMm;
-              current[side] = Math.round(Math.max(-10, Math.min(10, mm)) * 10) / 10;
-              edited = Object.assign({}, current);
-              const dots = function (v) { return v * dotsPerMm; };
-              const r = { left: dots(current.left), top: dots(current.top), right: dots(current.right), bottom: dots(current.bottom) };
-              frame.setAttribute('x', r.left);
-              frame.setAttribute('y', r.top);
-              frame.setAttribute('width', Math.max(1, body.width - r.left - r.right));
-              frame.setAttribute('height', Math.max(1, body.height - r.top - r.bottom));
-            };
-            const up = function () {
-              line.removeEventListener('pointermove', move);
-              line.removeEventListener('pointerup', up);
-              showPreview();
-            };
-            line.addEventListener('pointermove', move);
-            line.addEventListener('pointerup', up);
-          });
-          svg.append(line);
-        };
-        handle('left', m.left, 0, m.left, body.height, 'ew-resize');
-        handle('right', body.width - m.right, 0, body.width - m.right, body.height, 'ew-resize');
-        handle('top', 0, m.top, body.width, m.top, 'ns-resize');
-        handle('bottom', 0, body.height - m.bottom, body.width, body.height - m.bottom, 'ns-resize');
-        const mmOf = function (v) { return (Math.round(v / dotsPerMm * 10) / 10).toFixed(1); };
-        preview.dataset.margins = [m.left, m.top, m.right, m.bottom].map(mmOf).join(' / ');
-      }
-      svg.setAttribute('overflow', 'hidden');
+      drawMargins(svg, body, true);
       preview.append(svg, document.createTextNode(body.width_mm + ' x ' + body.height_mm + ' mm' + ', the dashed lines are the margins (left / top / right / bottom: ' + preview.dataset.margins + ' mm): drag them to change' + (body.rotated ? '; shown as it is read (it prints turned by 180 degrees)' : '')));
     };
     // never silent: when the preview cannot be made the panel says why, with a way to try again
@@ -929,8 +950,7 @@
         });
         svg.append(grip);
       });
-      svg.setAttribute('overflow', 'hidden');
-      preview.append(svg, document.createTextNode(body.width_mm + ' x ' + body.height_mm + ' mm' + ', texts placed freely: drag a text to move it, its right edge to wrap it' + (body.rotated ? '; shown as it is read (it prints turned by 180 degrees)' : '')));
+      preview.append(svg, document.createTextNode(body.width_mm + ' x ' + body.height_mm + ' mm' + ', texts placed freely: drag a text to move it, its right edge to wrap it; the blue dashed lines are the margins (left / top / right / bottom: ' + (preview.dataset.margins || '') + ' mm)' + (body.rotated ? '; shown as it is read (it prints turned by 180 degrees)' : '')));
     };
     const message = element('p', 'small mb-0');
     const buttons = element('div', 'planned-dialog-buttons');
