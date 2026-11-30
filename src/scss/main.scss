@@ -1702,8 +1702,15 @@ tr:first-child td {
       }
     }
 
-    // Save: always green, so it is easy to find; a little stronger while there are unsaved changes
+    // Save: a quiet icon like the others; green only while there are unsaved changes (or the save failed)
     [data-action='update-entity-body']:not([data-redirect]) {
+      background: transparent;
+      border-color: transparent;
+      color: var(--fx-muted);
+    }
+
+    &:has(#entitySaveState[data-state='unsaved']) [data-action='update-entity-body']:not([data-redirect]),
+    &:has(#entitySaveState[data-state='error']) [data-action='update-entity-body']:not([data-redirect]) {
       background: var(--success, #28a745);
       border-color: var(--success, #28a745);
       color: #fff;
@@ -1713,10 +1720,6 @@ tr:first-child td {
         background: color-mix(in srgb, var(--success, #28a745) 85%, #000);
         color: #fff;
       }
-    }
-
-    &:has(#entitySaveState[data-state='saved']) [data-action='update-entity-body']:not([data-redirect]) {
-      opacity: 0.85;
     }
 
     // the right-hand group (rating, pin, lock, info, menu): equal gaps, centred on the same line
@@ -1754,6 +1757,12 @@ tr:first-child td {
     .entity-save-state {
       color: var(--fx-muted);
       font-size: 0.72rem;
+
+      // saved is green (this rule is more specific than the plain .entity-save-state one and would keep it grey)
+      &[data-state='saved'] {
+        color: var(--success, #28a745);
+        font-weight: 600;
+      }
     }
   }
 }

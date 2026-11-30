@@ -1,5 +1,16 @@
 [
   {
+    "id": "saved-badge-green",
+    "date": "2026-11-30",
+    "area": "Others",
+    "featured": false,
+    "title": "Saved badge is green",
+    "summary": "The Saved badge in the entry toolbar is now green once the entry is saved.",
+    "details": [
+      "The Save button is green only while there are unsaved changes, and quiet again once saved."
+    ]
+  },
+  {
     "id": "label-fisher-default",
     "date": "2026-11-30",
     "area": "Others",
