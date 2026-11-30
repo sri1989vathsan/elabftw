@@ -343,7 +343,7 @@ try {
             break;
         }
     }
-    // a team without any format yet: the label of the lab (Fisher, 37 x 15 mm; label-config.json), so the preview and a print still work
+    // a team without any format yet: the label of the lab (Fisher, 33 x 15 mm; label-config.json), so the preview and a print still work
     if ($chosen === null) {
         $default = $config['default'];
         $chosen = array('id' => 0, 'name' => $default['name'] ?? 'Fisher', 'width_mm' => $default['width_mm'], 'height_mm' => $default['height_mm'], 'margin_mm' => $default['margin_mm'] ?? 1.0, 'margin_left_mm' => $default['margin_left_mm'], 'margin_top_mm' => $default['margin_top_mm'], 'margin_right_mm' => $default['margin_right_mm'], 'margin_bottom_mm' => $default['margin_bottom_mm'], 'offset_x_mm' => $default['offset_x_mm'] ?? 0, 'offset_y_mm' => $default['offset_y_mm'] ?? 0, 'text_extra_mm' => $default['text_extra_mm'] ?? 0, 'rotate_180' => !empty($default['rotate_180']) ? 1 : 0, 'font_mm' => $default['font_mm'], 'qr' => $default['qr'] ? 1 : 0, 'lines' => json_encode($default['lines']), 'is_default' => 1);
