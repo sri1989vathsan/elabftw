@@ -1,5 +1,17 @@
 [
   {
+    "id": "html-tool-update-bundled",
+    "date": "2026-11-30",
+    "area": "Others",
+    "featured": false,
+    "title": "Update an HTML tool to the bundled version",
+    "summary": "In Administration, HTML tools, a tool that ships with eLabFTW has an update button that brings an old copy up to date.",
+    "details": [
+      "Press the refresh icon on a tool named like a bundled one; its name and on/off setting stay.",
+      "Use it for copies installed before a tool gained new features, such as adding plasmids."
+    ]
+  },
+  {
     "id": "label-text-wrap",
     "date": "2026-11-29",
     "area": "Others",
