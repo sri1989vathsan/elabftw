@@ -101,7 +101,49 @@ $loadSettings = static function () use ($pdo, $teamId, $config): array {
     return is_array($row) ? $row : array('printer_host' => (string) ($config['printer']['host'] ?? ''), 'printer_port' => (int) ($config['printer']['port'] ?? 9100), 'dpi' => (int) ($config['dpi'] ?? 300), 'qr_base_url' => (string) ($config['qr_base_url'] ?? ''));
 };
 
+// label templates (registry_label_templates): what a user keeps from the print dialog under a name, for themselves or shared with the team.
+// The payload is cleaned here to the keys the dialog knows; kind 'look' = format, text size, margins, formatting and the texts placed freely,
+// kind 'columns' = only the text lines (their {names})
+$userId = (int) $App->Users->userData['userid'];
+$cleanTemplate = static function (array $given, string $kind): array {
+    $num = static fn(mixed $v, float $min, float $max): ?float => is_numeric($v) ? round(max($min, min($max, (float) $v)), 2) : null;
+    $out = array('custom' => mb_substr((string) ($given['custom'] ?? ''), 0, 1000));
+    $boxes = LabelFreeLayout::clean($given['boxes'] ?? null);
+    if ($kind === 'look') {
+        $out['format'] = is_numeric($given['format'] ?? null) ? (int) $given['format'] : -1;
+        $out['font_mm'] = $num($given['font_mm'] ?? null, 1, 20);
+        $margins = array();
+        foreach (array('left', 'top', 'right', 'bottom') as $side) {
+            $v = $num($given['margins'][$side] ?? null, -10, 10);
+            if ($v !== null) {
+                $margins[$side] = $v;
+            }
+        }
+        $out['margins'] = count($margins) === 4 ? $margins : null;
+        $styles = array();
+        foreach (array_slice(is_array($given['styles'] ?? null) ? array_values($given['styles']) : array(), 0, 8) as $st) {
+            $align = is_array($st) && in_array($st['align'] ?? 'left', array('left', 'center', 'right'), true) ? (string) ($st['align'] ?? 'left') : 'left';
+            $styles[] = is_array($st) ? array('size_mm' => $num($st['size_mm'] ?? null, 0, 20) ?? 0, 'bold' => !empty($st['bold']), 'italic' => !empty($st['italic']), 'align' => $align) : null;
+        }
+        $out['styles'] = $styles;
+        $out['free'] = !empty($given['free']) && $boxes !== null && $boxes !== array();
+    }
+    $out['boxes'] = $boxes ?? array();
+    return $out;
+};
+$loadTemplates = static function () use ($pdo, $teamId, $userId): array {
+    $req = $pdo->prepare('SELECT t.id, t.name, t.kind, t.shared, t.users_id, t.payload, TRIM(CONCAT(u.firstname, " ", u.lastname)) AS owner FROM registry_label_templates AS t LEFT JOIN users AS u ON (u.userid = t.users_id) WHERE t.team = :team AND (t.users_id = :user OR t.shared = 1) ORDER BY (t.users_id = :user2) DESC, t.name');
+    $req->bindValue(':team', $teamId, PDO::PARAM_INT);
+    $req->bindValue(':user', $userId, PDO::PARAM_INT);
+    $req->bindValue(':user2', $userId, PDO::PARAM_INT);
+    $pdo->execute($req);
+    return array_map(static fn(array $r): array => array('id' => (int) $r['id'], 'name' => $r['name'], 'kind' => $r['kind'], 'shared' => (int) $r['shared'], 'mine' => (int) $r['users_id'] === $userId, 'owner' => $r['owner'], 'payload' => json_decode((string) $r['payload'], true) ?: array()), $req->fetchAll());
+};
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+    if (isset($_GET['templates'])) {
+        respond(200, array('templates' => $loadTemplates()));
+    }
     $settings = $loadSettings();
     if (isset($_GET['admin'])) {
         if (!$isAdmin) {
@@ -122,8 +164,51 @@ if (!is_array($payload)) {
     respond(400, array('error' => 'Invalid request.'));
 }
 
-// the settings are for admins
+// templates: any user, their own (the shared ones of the team can be used, not changed)
 $action = (string) ($payload['action'] ?? '');
+if ($action === 'save_template' || $action === 'delete_template') {
+    try {
+        if ($action === 'delete_template') {
+            $req = $pdo->prepare('DELETE FROM registry_label_templates WHERE id = :id AND team = :team AND users_id = :user');
+            $req->bindValue(':id', (int) ($payload['id'] ?? 0), PDO::PARAM_INT);
+            $req->bindValue(':team', $teamId, PDO::PARAM_INT);
+            $req->bindValue(':user', $userId, PDO::PARAM_INT);
+            $pdo->execute($req);
+            respond(200, array('ok' => $req->rowCount() > 0, 'templates' => $loadTemplates()));
+        }
+        $name = trim(mb_substr((string) ($payload['name'] ?? ''), 0, 100));
+        $kind = ($payload['kind'] ?? 'look') === 'columns' ? 'columns' : 'look';
+        if ($name === '') {
+            respond(400, array('error' => 'Give the template a name.'));
+        }
+        $data = json_encode($cleanTemplate(is_array($payload['template'] ?? null) ? $payload['template'] : array(), $kind));
+        // the same name of the same user is replaced
+        $req = $pdo->prepare('SELECT id FROM registry_label_templates WHERE team = :team AND users_id = :user AND name = :name');
+        $req->bindValue(':team', $teamId, PDO::PARAM_INT);
+        $req->bindValue(':user', $userId, PDO::PARAM_INT);
+        $req->bindValue(':name', $name);
+        $pdo->execute($req);
+        $existing = (int) $req->fetchColumn();
+        if ($existing > 0) {
+            $req = $pdo->prepare('UPDATE registry_label_templates SET kind = :kind, shared = :shared, payload = :payload WHERE id = :id');
+            $req->bindValue(':id', $existing, PDO::PARAM_INT);
+        } else {
+            $req = $pdo->prepare('INSERT INTO registry_label_templates (team, users_id, name, kind, shared, payload) VALUES (:team, :user, :name, :kind, :shared, :payload)');
+            $req->bindValue(':team', $teamId, PDO::PARAM_INT);
+            $req->bindValue(':user', $userId, PDO::PARAM_INT);
+            $req->bindValue(':name', $name);
+        }
+        $req->bindValue(':kind', $kind);
+        $req->bindValue(':shared', !empty($payload['shared']) ? 1 : 0, PDO::PARAM_INT);
+        $req->bindValue(':payload', $data);
+        $pdo->execute($req);
+        respond(200, array('ok' => true, 'templates' => $loadTemplates()));
+    } catch (Throwable $e) {
+        respond(500, array('error' => 'The template could not be saved.'));
+    }
+}
+
+// the settings are for admins
 if ($action !== '') {
     if (!$isAdmin) {
         respond(403, array('error' => 'Only an admin can change the label settings.'));
