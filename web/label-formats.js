@@ -230,6 +230,7 @@
       const bottom = sideOf('margin_bottom_mm');
       const offsetX = input('number', format ? format.offset_x_mm : 0, { min: -40, max: 40, step: 0.5 });
       const offsetY = input('number', format ? format.offset_y_mm : 0, { min: -40, max: 40, step: 0.5 });
+      const textExtra = input('number', format ? (format.text_extra_mm || 0) : 0, { min: 0, max: 40, step: 0.5 });
       const font = input('number', format ? format.font_mm : 3.2, { min: 1, max: 20, step: 0.1 });
       const qr = input('checkbox');
       qr.checked = format ? Number(format.qr) === 1 : true;
@@ -243,7 +244,7 @@
       const save = button('Save the format', 'primary', 'fas fa-floppy-disk fa-fw');
       save.addEventListener('click', async function () {
         try {
-          await call({ action: 'save_format', id: format ? Number(format.id) : 0, name: name.value, width_mm: Number(width.value), height_mm: Number(height.value), margin_mm: Number(margin.value), margin_left_mm: left.value, margin_top_mm: top.value, margin_right_mm: right.value, margin_bottom_mm: bottom.value, offset_x_mm: Number(offsetX.value), offset_y_mm: Number(offsetY.value), font_mm: Number(font.value), qr: qr.checked, rotate_180: rotate.checked, is_default: isDefault.checked, lines: lines.value });
+          await call({ action: 'save_format', id: format ? Number(format.id) : 0, name: name.value, width_mm: Number(width.value), height_mm: Number(height.value), margin_mm: Number(margin.value), margin_left_mm: left.value, margin_top_mm: top.value, margin_right_mm: right.value, margin_bottom_mm: bottom.value, text_extra_mm: Number(textExtra.value), offset_x_mm: Number(offsetX.value), offset_y_mm: Number(offsetY.value), font_mm: Number(font.value), qr: qr.checked, rotate_180: rotate.checked, is_default: isDefault.checked, lines: lines.value });
           draw();
         } catch (error) {
           say(error.message, true);
@@ -261,6 +262,7 @@
         field('Bottom margin', bottom),
         field('Move right (mm)', offsetX, 'Raise it if the print is too far left; a negative number moves it left.'),
         field('Move down (mm)', offsetY, 'Raise it if the print starts above the label; a negative number moves it up.'),
+        field('Extra text width (mm)', textExtra, 'More room for a line to the right before it wraps; use it instead of a negative right margin.'),
         field('Text height (mm)', font),
         field('Lines of text', lines, 'One per line, for example {id_line}, {title}, Lot {field:Lot number}.'),
       );
@@ -395,7 +397,7 @@
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': (document.querySelector('meta[name="csrf-token"]') || {}).content || '' },
-            body: JSON.stringify({ sample: true, copies: 1, custom: '', format: -1, design: { width_mm: width.value, height_mm: height.value, margin_mm: margin.value, margin_left_mm: left.value, margin_top_mm: top.value, margin_right_mm: right.value, margin_bottom_mm: bottom.value, offset_x_mm: offsetX.value, offset_y_mm: offsetY.value, font_mm: font.value, qr: qr.checked, rotate_180: rotate.checked, lines: lines.value }, boxes: format && Array.isArray(format.layout) ? format.layout : undefined }),
+            body: JSON.stringify({ sample: true, copies: 1, custom: '', format: -1, design: { width_mm: width.value, height_mm: height.value, margin_mm: margin.value, margin_left_mm: left.value, margin_top_mm: top.value, margin_right_mm: right.value, margin_bottom_mm: bottom.value, offset_x_mm: offsetX.value, offset_y_mm: offsetY.value, text_extra_mm: textExtra.value, font_mm: font.value, qr: qr.checked, rotate_180: rotate.checked, lines: lines.value }, boxes: format && Array.isArray(format.layout) ? format.layout : undefined }),
           });
           const answer = await response.json().catch(function () { return { error: 'Your session has probably ended. Reload the page.' }; });
           templateMessage.className = 'lf-hint mb-1 ' + (answer.error ? 'text-danger' : 'text-success');
