@@ -38,7 +38,7 @@
 async function spreadsheetSoak(options = {}) {
   const config = {
     seed: 1, sessions: 2, randomRounds: 30, settleMs: 900, quick: false, keepTables: false,
-    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-protocol-tables', 'html-tool-tables-have-gutter', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'html-tool-lab-calculator', 'html-tool-switch', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'editor-toolbar-wraps', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
+    scenarios: ['plate-day', 'back-to-back', 'spaced-out', 'copy-paste', 'wide-plate', 'format-and-popup', 'enter-last-row', 'multi-delete', 'date-then-header', 'type-then-resize', 'enter-semantics', 'tab-then-type', 'sink-text', 'format-after-typing', 'filler-click', 'filler-revert', 'filler-then-insert-column', 'filler-then-menu-race', 'filler-then-popup', 'autosave-in-grid', 'popup-direct-typing', 'paste-external', 'paste-outside-widths', 'paste-copy-widths', 'paste-copy-widths-rich', 'undo-redo', 'undo-everything', 'copy-table-format', 'paste-range-format', 'default-border-apply', 'colour-live', 'html-tool-bridge-read', 'html-tool-insert-explicit', 'html-tool-protocol-tables', 'html-tool-tables-have-gutter', 'html-tool-layout-restored', 'html-tool-bundled-disabled', 'html-tool-lab-calculator', 'html-tool-switch', 'find-in-grid', 'popup-wide-scroll', 'popup-own-scrollbar', 'popup-own-scrollbar-y', 'popup-scrollbar-after-resize', 'popup-header-look', 'header-not-tall-when-all-rows-wrap', 'text-column-fits', 'text-not-clipped', 'paste-keeps-formatting', 'cell-alignment-consistent', 'alignment-preserved', 'toolbar-not-cut', 'editor-toolbar-wraps', 'row-height-fits-text', 'editor-height-after-removal', 'undo-typing-over-text', 'preview-equals-live', 'no-stray-column-row', 'toast-inside-viewport', 'inline-scrollbar-thin', 'viewport-equals-table-width', 'drag-select', 'formulas-and-structure', 'cut-undo', 'clear-then-add-rows', 'padding-fit', 'bars-after-scroll-back', 'mixed'],
     ...options,
   };
   // The scenarios below the list above are added on lines of their own, so that parallel additions to the list merge cleanly.
@@ -4531,6 +4531,40 @@ async function spreadsheetSoak(options = {}) {
       await verify('cut-undo: typing afterwards', true);
       await consistency('cut-undo: inline, popup and stored HTML agree', true);
     },
+    // Clearing cells (Ctrl+X, then the Delete key) and then adding rows, over and over: the cleared cells must stay empty in the grid AND the
+    // saved table; the old text must not come back when rows are added (nor after a quick second add), and cells typed again keep their new text.
+    async 'clear-then-add-rows'() {
+      const uid = await createTable('clear-add table', { rows: 5, cols: 4 });
+      if (!uid) return;
+      const model = () => models.get(uid);
+      for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) await typeInto(uid, r, c, `o${r}${c}`, c === 3 ? 'Enter' : 'Tab');
+      await verify('clear-add: filled', true);
+      const deleteKey = async () => {
+        const root = api.overlayElement(uid) || await live(uid);
+        const target = document.activeElement && root.contains(document.activeElement) ? document.activeElement : root.querySelector('.jss_textarea');
+        target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true, cancelable: true }));
+        await sleep(380);
+      };
+      for (let round = 0; round < 12; round++) {
+        const m = model();
+        const r = int(0, m.grid.length - 1); const c = int(0, m.grid[0].length - 1);
+        await selectCell(uid, r, c);
+        const how = round % 2 === 0 ? 'cut' : 'delete';
+        if (how === 'cut') await cutKey(uid); else await deleteKey();
+        m.grid[r][c] = '';
+        await verify(`clear-add ${round + 1}: after ${how} of ${cellName(r, c)}`, true);
+        note('clear-add-clear');
+        await addRowsBar(uid, round % 3 === 2 ? 2 : 1);
+        await verify(`clear-add ${round + 1}: after Add rows (${cellName(r, c)} must still be empty)`, true);
+        if (round % 4 === 3) { await addRowsBar(uid, 1); await verify(`clear-add ${round + 1}: after a second quick Add rows`, false); }
+        // a cell typed again keeps its new text through the next add
+        if (round % 3 === 0 && m.grid.length < 40) { const rr = m.grid.length - 1; await typeInto(uid, rr, 0, `n${round}`); }
+        if (m.grid.length >= 40) break;
+      }
+      await consistency('clear-add: inline, popup and stored HTML agree', true);
+      await save();
+      await verify('clear-add: saved', true);
+    },
     // Cell padding and column fit: text must not touch the cell edges (at least 8 px at each side) and a column holding a
     // long value (up to the 360 px cap) must show it without being clipped.
     async 'padding-fit'() {
@@ -5183,7 +5217,7 @@ async function spreadsheetSoak(options = {}) {
       if (!scenarios[name]) continue;
       context = `session ${session} ${name}`;
       layoutDirty = true;
-      window.spreadsheetSoakProgress = { session, sessions: config.sessions, scenario: name, dataLoss: dataLoss.length, failures: failures.length };
+      window.spreadsheetSoakProgress = { session, sessions: config.sessions, scenario: name, dataLoss: dataLoss.length, cellsDifferent: dataLoss.length, failures: failures.length };
       try { await scenarios[name](); } catch (error) { fail(`${name} stopped: ${error && error.message || error}`, { stack: String(error && error.stack || '').split('\n').slice(0, 4).join(' | ') }); }
       if (!config.accumulate && name !== config.scenarios[config.scenarios.length - 1]) {
         // each scenario starts on a clean page, like opening a fresh experiment
@@ -5259,6 +5293,8 @@ async function spreadsheetSoak(options = {}) {
       : (dataLoss.length ? 'DATA LOSS FOUND' : 'PROBLEMS FOUND (no data lost)')),
     seed: config.seed, sessions: config.sessions, seconds: Math.round((performance.now() - t0) / 100) / 10,
     dataLoss: dataLoss.slice(0, 30), dataLossCount: dataLoss.length,
+    // any cell whose text differs from the record counts here: text that is gone AND old or other text that has come back
+    cellsDifferent: dataLoss.length,
     scrollJiggleEvents: scrollJiggles,
     editorSize: { checks: sizes.checks, widestEditorPx: sizes.widest, mostExtraHeightPx: sizes.taller, mostMissingHeightPx: sizes.shorter, problems: sizes.problems },
     menus: { checked: menus.checked, problems: menus.problems },
