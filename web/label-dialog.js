@@ -1038,6 +1038,158 @@
     });
     marginButtons.append(resetMargins, saveMargins);
     box.append(marginButtons);
+    // templates: what is set in this window kept under a name (the look: format, size, margins, formatting, the texts placed freely; or only the
+    // columns: the text lines with their {names}), for oneself or shared with the team (label-print.php, registry_label_templates)
+    const tplPanel = element('div', 'mb-2 p-2');
+    tplPanel.dataset.labelTemplates = '1';
+    tplPanel.style.cssText = 'border:1px solid #888;border-radius:6px';
+    tplPanel.append(element('div', 'small text-muted mb-1', 'Templates: reuse a saved look or a saved set of columns'));
+    const tplSelect = element('select', 'form-control form-control-sm mb-1');
+    const tplDelete = element('button', 'btn btn-outline-danger btn-sm', 'Delete');
+    tplDelete.type = 'button';
+    tplDelete.hidden = true;
+    const tplName = element('input', 'form-control form-control-sm mr-1');
+    tplName.type = 'text';
+    tplName.maxLength = 100;
+    tplName.placeholder = 'Name to save the current label as';
+    const tplKind = element('select', 'form-control form-control-sm mr-1');
+    [['look', 'The whole look'], ['columns', 'Only the columns (text lines)']].forEach(function (k) {
+      const o = element('option', '', k[1]);
+      o.value = k[0];
+      tplKind.append(o);
+    });
+    tplKind.style.width = 'auto';
+    const tplShareLabel = element('label', 'small mb-0 mr-2 text-nowrap');
+    const tplShare = element('input', 'mr-1');
+    tplShare.type = 'checkbox';
+    tplShareLabel.append(tplShare, document.createTextNode('Share with the team'));
+    const tplSave = element('button', 'btn btn-outline-secondary btn-sm mr-1', 'Save as template');
+    tplSave.type = 'button';
+    const tplNote = element('div', 'small mt-1');
+    const tplRow = element('div', 'd-flex flex-wrap align-items-center');
+    tplRow.append(tplName, tplKind, tplShareLabel, tplSave, tplDelete);
+    tplPanel.append(tplSelect, tplRow, tplNote);
+    box.insertBefore(tplPanel, formatLabel);
+    let templates = [];
+    const tplSay = function (text, bad) {
+      tplNote.className = 'small mt-1 ' + (bad ? 'text-danger' : 'text-success');
+      tplNote.textContent = text;
+    };
+    const tplFill = function (chosenId) {
+      tplSelect.textContent = '';
+      const none = element('option', '', templates.length === 0 ? 'No saved templates yet' : '— choose a saved template —');
+      none.value = '';
+      tplSelect.append(none);
+      templates.forEach(function (t) {
+        const o = element('option', '', (t.kind === 'look' ? 'Look: ' : 'Columns: ') + t.name + (t.mine ? '' : ' (shared by ' + (t.owner || 'a colleague') + ')') + (t.mine && t.shared ? ' (shared)' : ''));
+        o.value = String(t.id);
+        o.selected = String(t.id) === String(chosenId);
+        tplSelect.append(o);
+      });
+      const current = templates.find(function (t) { return String(t.id) === tplSelect.value; });
+      tplDelete.hidden = !current || !current.mine;
+    };
+    const tplLoad = function (chosenId) {
+      return fetch('label-print.php?templates=1', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (body) {
+        templates = body.templates || [];
+        tplFill(chosenId);
+      }).catch(function () {
+        templates = [];
+        tplFill('');
+      });
+    };
+    const tplCollect = function (kind) {
+      if (kind === 'columns') {
+        return { custom: freeState.on ? freeState.boxes.map(function (b) { return b.text; }).join('\n') : custom.value };
+      }
+      return { format: format.value === '' ? -1 : Number(format.value), font_mm: fontSize.value !== '' ? Number(fontSize.value) : null, margins: edited, custom: custom.value, styles: stylesPayload() || [], free: freeState.on, boxes: freeState.boxes };
+    };
+    const tplApply = function (t) {
+      const p = t.payload || {};
+      if (t.kind === 'columns') {
+        const texts = String(p.custom || '').split('\n');
+        if (freeState.on) {
+          // the texts go into the boxes in order; more texts than boxes add boxes below the last one
+          texts.forEach(function (text, i) {
+            if (freeState.boxes[i]) {
+              freeState.boxes[i].text = text;
+            } else if (text.trim() !== '' && freeState.boxes.length < 12) {
+              const last = freeState.boxes[freeState.boxes.length - 1] || { x_mm: 1, y_mm: 0, size_mm: 3 };
+              freeState.boxes.push({ text: text, x_mm: last.x_mm, y_mm: round1(last.y_mm + (last.size_mm || 3) * 1.15), size_mm: last.size_mm || 0 });
+            }
+          });
+          setFree(true);
+        } else {
+          custom.value = texts.join('\n');
+          renderStyles();
+        }
+      } else {
+        const wanted = [].slice.call(format.options).find(function (o) { return o.value === String(p.format); });
+        if (wanted) {
+          format.value = wanted.value;
+        }
+        edited = p.margins || null;
+        fontSize.value = p.font_mm === null || p.font_mm === undefined ? '' : String(p.font_mm);
+        custom.value = String(p.custom || '');
+        styles.length = 0;
+        (p.styles || []).forEach(function (st, i) { styles[i] = st ? Object.assign({}, st) : undefined; });
+        freeState.boxes = p.free && Array.isArray(p.boxes) ? p.boxes.map(function (b) { return Object.assign({}, b); }) : [];
+        setFree(freeState.boxes.length > 0);
+        renderStyles();
+      }
+      renderVariables();
+      showPreview();
+    };
+    tplSelect.addEventListener('change', function () {
+      const t = templates.find(function (x) { return String(x.id) === tplSelect.value; });
+      tplDelete.hidden = !t || !t.mine;
+      if (t) {
+        tplApply(t);
+        tplName.value = t.mine ? t.name : '';
+        tplKind.value = t.kind;
+        tplShare.checked = t.mine && !!t.shared;
+        tplSay('Template "' + t.name + '" applied.', false);
+      }
+    });
+    const tplPost = function (body) {
+      return fetch('label-print.php', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': token() },
+        body: JSON.stringify(body),
+      }).then(function (r) { return r.json(); }).catch(function () { return { error: 'Your session has probably ended. Reload the page.' }; });
+    };
+    tplSave.addEventListener('click', async function () {
+      if (tplName.value.trim() === '') {
+        tplSay('Give the template a name first.', true);
+        return;
+      }
+      const kind = tplKind.value;
+      const answer = await tplPost({ action: 'save_template', name: tplName.value.trim(), kind: kind, shared: tplShare.checked, template: tplCollect(kind) });
+      if (answer.error) {
+        tplSay(answer.error, true);
+        return;
+      }
+      templates = answer.templates || [];
+      const saved = templates.find(function (t) { return t.mine && t.name === tplName.value.trim(); });
+      tplFill(saved ? saved.id : '');
+      tplSay('Saved as "' + tplName.value.trim() + '".', false);
+    });
+    tplDelete.addEventListener('click', async function () {
+      const t = templates.find(function (x) { return String(x.id) === tplSelect.value; });
+      if (!t || !t.mine) {
+        return;
+      }
+      const answer = await tplPost({ action: 'delete_template', id: t.id });
+      if (answer.error) {
+        tplSay(answer.error, true);
+        return;
+      }
+      templates = answer.templates || [];
+      tplFill('');
+      tplSay('Template "' + t.name + '" deleted.', false);
+    });
+    tplLoad('');
     buttons.append(test, cancel, print);
     box.append(message, buttons);
     back.append(box);

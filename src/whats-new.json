@@ -1,5 +1,17 @@
 [
   {
+    "id": "label-templates",
+    "date": "2026-11-30",
+    "area": "Others",
+    "featured": false,
+    "title": "Label templates",
+    "summary": "Save the label you set up as a template, either the whole look or only the columns, and reuse it later.",
+    "details": [
+      "In Print a label, name the label and save it as the whole look or only the text lines with their columns.",
+      "Tick Share with the team to let colleagues use it; only you can change or delete your own."
+    ]
+  },
+  {
     "id": "label-margins-shown",
     "date": "2026-11-30",
     "area": "Others",

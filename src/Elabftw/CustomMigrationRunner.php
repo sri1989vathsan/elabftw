@@ -161,6 +161,7 @@ final class CustomMigrationRunner
         '160_html_tool_bundled.sql',
         '161_html_tools_setting.sql',
         '162_label_free_layout.sql',
+        '163_label_templates.sql',
     );
 
     private Db $Db;
