@@ -1,5 +1,17 @@
 [
   {
+    "id": "label-margins-shown",
+    "date": "2026-11-30",
+    "area": "Others",
+    "featured": false,
+    "title": "Label preview shows all four margins",
+    "summary": "The blue dashed margin frame now shows its left and right lines too, also in free placement and when a margin is negative.",
+    "details": [
+      "A negative margin puts its line outside the label; the preview now has room to show it.",
+      "With the texts placed freely the margins are shown as guides; drag them in the normal mode."
+    ]
+  },
+  {
     "id": "html-tool-update-bundled",
     "date": "2026-11-30",
     "area": "Others",

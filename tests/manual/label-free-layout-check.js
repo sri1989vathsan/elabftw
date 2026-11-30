@@ -69,7 +69,7 @@ window.labelFreeLayoutCheck = async function labelFreeLayoutCheck() {
   const dpm = free.width / Number(free.width_mm);
   const fts = (free.zpl.match(/\^FT(\d+),(\d+)/g) || []).map(m => m.slice(3).split(',').map(Number));
   boxes.forEach((b, i) => {
-    const xd = Math.round(b.x_mm * dpm);
+    const xd = Math.round(Math.max(0, b.x_mm) * dpm); // a text cannot start left of the label (a format with a negative left margin starts at -0.5)
     const want = free.rotated ? free.width - xd - offPx : xd + offPx;
     ok(`ZPL x of text ${i + 1} is its dragged x (${b.x_mm} mm)`, fts[i] && Math.abs(fts[i][0] - want) <= 1, JSON.stringify({ ft: fts[i], want }));
     ok(`preview outline ${i + 1} is at the same x / y`, Math.abs(free.boxes[i].x - xd) <= 1 && Math.abs(free.boxes[i].y - Math.round(b.y_mm * dpm)) <= 1, JSON.stringify(free.boxes[i]));
@@ -82,6 +82,12 @@ window.labelFreeLayoutCheck = async function labelFreeLayoutCheck() {
   ok('Add a text adds a third box', rows().length === 3, rows().length);
   rows()[2].querySelector('button').click();
   ok('removing it leaves two', rows().length === 2, rows().length);
+  // the margins are drawn while the texts are placed freely too, also a negative one (its line lies outside the label)
+  const frameRect = () => [...dialog.querySelectorAll('svg rect')].find(r => r.getAttribute('stroke') === '#5b8def');
+  const fr = frameRect();
+  ok('free placement: the margin frame is drawn', !!fr, '');
+  ok('free placement: the frame is at the margins of the format (also negative ones)', !!fr && free.margins && Math.abs(Number(fr.getAttribute('x')) - free.margins.left) <= 1 && Math.abs(Number(fr.getAttribute('width')) - (free.width - free.margins.left - free.margins.right)) <= 1, JSON.stringify({ x: fr && fr.getAttribute('x'), w: fr && fr.getAttribute('width'), m: free.margins }));
+  ok('the preview shows what lies outside the label (overflow visible)', getComputedStyle(dialog.querySelector('svg')).overflow === 'visible', getComputedStyle(dialog.querySelector('svg')).overflow);
   // wrap: a width puts the words of a text onto several lines; the handle on the outline's right edge is there
   ok('every outline has a wrap handle on its right edge', dialog.querySelectorAll('svg rect[data-label-grip]').length === 2, dialog.querySelectorAll('svg rect[data-label-grip]').length);
   ok('every text has a wrap width input', rows().every(r => r.querySelector('[data-key="w_mm"]')), '');
@@ -98,6 +104,8 @@ window.labelFreeLayoutCheck = async function labelFreeLayoutCheck() {
   const after = await dry({ format: formatId, custom: 'Left one\nRight one', boxes: false });
   ok('turned off: the stacked label is unchanged (same ZPL)', after.zpl === before.zpl && after.free === false, '');
   ok('turned off: the text box is back', text.closest('label').hidden === false, '');
+  await sleep(1200);
+  ok('stacked mode: the margin frame and its four drag handles are drawn', !!frameRect() && dialog.querySelectorAll('svg line').length === 4, dialog.querySelectorAll('svg line').length);
   document.querySelector('.planned-backdrop')?.remove();
   return { pass: results.every(r => r.ok), results };
 };
