@@ -1,5 +1,16 @@
 [
   {
+    "id": "label-extra-text-width",
+    "date": "2026-11-30",
+    "area": "Others",
+    "featured": false,
+    "title": "Label format: Extra text width",
+    "summary": "Give the text more room to the right in a label format without needing a negative right margin.",
+    "details": [
+      "In the format editor, Extra text width (mm) lets a line run longer before it wraps; 0 keeps the label as before."
+    ]
+  },
+  {
     "id": "label-text-outside",
     "date": "2026-11-30",
     "area": "Others",

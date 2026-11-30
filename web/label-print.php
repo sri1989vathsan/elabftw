@@ -77,7 +77,7 @@ $isAdmin = (bool) $App->Users->isAdmin;
 
 // the formats of the team; until an admin has made one, the default of label-config.json is the only format
 $loadFormats = static function () use ($pdo, $teamId, $config): array {
-    $req = $pdo->prepare('SELECT id, name, width_mm, height_mm, margin_mm, margin_left_mm, margin_top_mm, margin_right_mm, margin_bottom_mm, offset_x_mm, offset_y_mm, rotate_180, font_mm, qr, `lines`, is_default, label_free_layout FROM registry_label_formats WHERE team = :team ORDER BY is_default DESC, name');
+    $req = $pdo->prepare('SELECT id, name, width_mm, height_mm, margin_mm, margin_left_mm, margin_top_mm, margin_right_mm, margin_bottom_mm, offset_x_mm, offset_y_mm, rotate_180, font_mm, qr, `lines`, is_default, label_free_layout, text_extra_mm FROM registry_label_formats WHERE team = :team ORDER BY is_default DESC, name');
     $req->bindValue(':team', $teamId, PDO::PARAM_INT);
     $pdo->execute($req);
     $formats = array();
@@ -89,7 +89,7 @@ $loadFormats = static function () use ($pdo, $teamId, $config): array {
     }
     if ($formats === array()) {
         $default = $config['default'];
-        $formats[] = array('id' => 0, 'name' => $default['name'] ?? ($default['width_mm'] . ' x ' . $default['height_mm'] . ' mm'), 'width_mm' => $default['width_mm'], 'height_mm' => $default['height_mm'], 'margin_mm' => $default['margin_mm'] ?? 1.0, 'margin_left_mm' => $default['margin_left_mm'], 'margin_top_mm' => $default['margin_top_mm'], 'margin_right_mm' => $default['margin_right_mm'], 'margin_bottom_mm' => $default['margin_bottom_mm'], 'offset_x_mm' => $default['offset_x_mm'] ?? 0, 'offset_y_mm' => $default['offset_y_mm'] ?? 0, 'rotate_180' => !empty($default['rotate_180']) ? 1 : 0, 'font_mm' => $default['font_mm'], 'qr' => $default['qr'] ? 1 : 0, 'lines' => $default['lines'], 'is_default' => 1);
+        $formats[] = array('id' => 0, 'name' => $default['name'] ?? ($default['width_mm'] . ' x ' . $default['height_mm'] . ' mm'), 'width_mm' => $default['width_mm'], 'height_mm' => $default['height_mm'], 'margin_mm' => $default['margin_mm'] ?? 1.0, 'margin_left_mm' => $default['margin_left_mm'], 'margin_top_mm' => $default['margin_top_mm'], 'margin_right_mm' => $default['margin_right_mm'], 'margin_bottom_mm' => $default['margin_bottom_mm'], 'offset_x_mm' => $default['offset_x_mm'] ?? 0, 'offset_y_mm' => $default['offset_y_mm'] ?? 0, 'text_extra_mm' => $default['text_extra_mm'] ?? 0, 'rotate_180' => !empty($default['rotate_180']) ? 1 : 0, 'font_mm' => $default['font_mm'], 'qr' => $default['qr'] ? 1 : 0, 'lines' => $default['lines'], 'is_default' => 1);
     }
     return $formats;
 };
@@ -246,15 +246,15 @@ if ($action !== '') {
             $lines = array_values(array_filter(array_map('trim', explode("\n", (string) ($payload['lines'] ?? ''))), static fn(string $l): bool => $l !== ''));
             $values = array(
                 ':team' => $teamId, ':name' => mb_substr($name, 0, 100), ':width' => $width, ':height' => $height,
-                ':margin' => max(-10, min(10, (float) ($payload['margin_mm'] ?? 1.5))), ':offx' => max(-40.0, min(40.0, (float) ($payload['offset_x_mm'] ?? 0))), ':offy' => max(-40.0, min(40.0, (float) ($payload['offset_y_mm'] ?? 0))), ':left' => $sideValue($payload, 'margin_left_mm'), ':top' => $sideValue($payload, 'margin_top_mm'), ':right' => $sideValue($payload, 'margin_right_mm'), ':bottom' => $sideValue($payload, 'margin_bottom_mm'), ':font' => max(1, min(20, (float) ($payload['font_mm'] ?? 3.2))),
+                ':margin' => max(-10, min(10, (float) ($payload['margin_mm'] ?? 1.5))), ':offx' => max(-40.0, min(40.0, (float) ($payload['offset_x_mm'] ?? 0))), ':offy' => max(-40.0, min(40.0, (float) ($payload['offset_y_mm'] ?? 0))), ':extra' => max(0.0, min(40.0, (float) ($payload['text_extra_mm'] ?? 0))), ':left' => $sideValue($payload, 'margin_left_mm'), ':top' => $sideValue($payload, 'margin_top_mm'), ':right' => $sideValue($payload, 'margin_right_mm'), ':bottom' => $sideValue($payload, 'margin_bottom_mm'), ':font' => max(1, min(20, (float) ($payload['font_mm'] ?? 3.2))),
                 ':qr' => !empty($payload['qr']) ? 1 : 0, ':rotate' => !empty($payload['rotate_180']) ? 1 : 0, ':lines' => json_encode($lines === array() ? array('{id_line}', '{title}') : array_slice($lines, 0, 8)),
             );
             $formatId = (int) ($payload['id'] ?? 0);
             if ($formatId > 0) {
-                $req = $pdo->prepare('UPDATE registry_label_formats SET name = :name, width_mm = :width, height_mm = :height, margin_mm = :margin, margin_left_mm = :left, margin_top_mm = :top, margin_right_mm = :right, margin_bottom_mm = :bottom, offset_x_mm = :offx, offset_y_mm = :offy, rotate_180 = :rotate, font_mm = :font, qr = :qr, `lines` = :lines WHERE id = :id AND team = :team');
+                $req = $pdo->prepare('UPDATE registry_label_formats SET name = :name, width_mm = :width, height_mm = :height, margin_mm = :margin, margin_left_mm = :left, margin_top_mm = :top, margin_right_mm = :right, margin_bottom_mm = :bottom, offset_x_mm = :offx, offset_y_mm = :offy, text_extra_mm = :extra, rotate_180 = :rotate, font_mm = :font, qr = :qr, `lines` = :lines WHERE id = :id AND team = :team');
                 $req->bindValue(':id', $formatId, PDO::PARAM_INT);
             } else {
-                $req = $pdo->prepare('INSERT INTO registry_label_formats (team, name, width_mm, height_mm, margin_mm, margin_left_mm, margin_top_mm, margin_right_mm, margin_bottom_mm, offset_x_mm, offset_y_mm, rotate_180, font_mm, qr, `lines`) VALUES (:team, :name, :width, :height, :margin, :left, :top, :right, :bottom, :offx, :offy, :rotate, :font, :qr, :lines)');
+                $req = $pdo->prepare('INSERT INTO registry_label_formats (team, name, width_mm, height_mm, margin_mm, margin_left_mm, margin_top_mm, margin_right_mm, margin_bottom_mm, offset_x_mm, offset_y_mm, text_extra_mm, rotate_180, font_mm, qr, `lines`) VALUES (:team, :name, :width, :height, :margin, :left, :top, :right, :bottom, :offx, :offy, :extra, :rotate, :font, :qr, :lines)');
             }
             foreach ($values as $key => $value) {
                 $req->bindValue($key, $value);
@@ -346,9 +346,9 @@ try {
     // a team without any format yet: the label of the lab (Fisher, 37 x 15 mm; label-config.json), so the preview and a print still work
     if ($chosen === null) {
         $default = $config['default'];
-        $chosen = array('id' => 0, 'name' => $default['name'] ?? 'Fisher', 'width_mm' => $default['width_mm'], 'height_mm' => $default['height_mm'], 'margin_mm' => $default['margin_mm'] ?? 1.0, 'margin_left_mm' => $default['margin_left_mm'], 'margin_top_mm' => $default['margin_top_mm'], 'margin_right_mm' => $default['margin_right_mm'], 'margin_bottom_mm' => $default['margin_bottom_mm'], 'offset_x_mm' => $default['offset_x_mm'] ?? 0, 'offset_y_mm' => $default['offset_y_mm'] ?? 0, 'rotate_180' => !empty($default['rotate_180']) ? 1 : 0, 'font_mm' => $default['font_mm'], 'qr' => $default['qr'] ? 1 : 0, 'lines' => json_encode($default['lines']), 'is_default' => 1);
+        $chosen = array('id' => 0, 'name' => $default['name'] ?? 'Fisher', 'width_mm' => $default['width_mm'], 'height_mm' => $default['height_mm'], 'margin_mm' => $default['margin_mm'] ?? 1.0, 'margin_left_mm' => $default['margin_left_mm'], 'margin_top_mm' => $default['margin_top_mm'], 'margin_right_mm' => $default['margin_right_mm'], 'margin_bottom_mm' => $default['margin_bottom_mm'], 'offset_x_mm' => $default['offset_x_mm'] ?? 0, 'offset_y_mm' => $default['offset_y_mm'] ?? 0, 'text_extra_mm' => $default['text_extra_mm'] ?? 0, 'rotate_180' => !empty($default['rotate_180']) ? 1 : 0, 'font_mm' => $default['font_mm'], 'qr' => $default['qr'] ? 1 : 0, 'lines' => json_encode($default['lines']), 'is_default' => 1);
     }
-    $design = array('width_mm' => $chosen['width_mm'], 'height_mm' => $chosen['height_mm'], 'margin_mm' => $chosen['margin_mm'], 'margin_left_mm' => $chosen['margin_left_mm'], 'margin_top_mm' => $chosen['margin_top_mm'], 'margin_right_mm' => $chosen['margin_right_mm'], 'margin_bottom_mm' => $chosen['margin_bottom_mm'], 'offset_x_mm' => $chosen['offset_x_mm'], 'offset_y_mm' => $chosen['offset_y_mm'], 'rotate_180' => $chosen['rotate_180'], 'font_mm' => $chosen['font_mm'], 'qr' => (bool) $chosen['qr'], 'rotate_180' => (int) $chosen['rotate_180'], 'lines' => $chosen['lines']);
+    $design = array('width_mm' => $chosen['width_mm'], 'height_mm' => $chosen['height_mm'], 'margin_mm' => $chosen['margin_mm'], 'margin_left_mm' => $chosen['margin_left_mm'], 'margin_top_mm' => $chosen['margin_top_mm'], 'margin_right_mm' => $chosen['margin_right_mm'], 'margin_bottom_mm' => $chosen['margin_bottom_mm'], 'offset_x_mm' => $chosen['offset_x_mm'], 'offset_y_mm' => $chosen['offset_y_mm'], 'text_extra_mm' => $chosen['text_extra_mm'] ?? 0, 'rotate_180' => $chosen['rotate_180'], 'font_mm' => $chosen['font_mm'], 'qr' => (bool) $chosen['qr'], 'rotate_180' => (int) $chosen['rotate_180'], 'lines' => $chosen['lines']);
     if ($sample && is_array($payload['design'] ?? null)) {
         $given = $payload['design'];
         $num = static fn(string $key, float $min, float $max, float $fallback): float => isset($given[$key]) && is_numeric($given[$key]) ? max($min, min($max, (float) $given[$key])) : $fallback;
@@ -360,6 +360,7 @@ try {
         }
         $design['offset_x_mm'] = $num('offset_x_mm', -40, 40, 0);
         $design['offset_y_mm'] = $num('offset_y_mm', -40, 40, 0);
+        $design['text_extra_mm'] = $num('text_extra_mm', 0, 40, 0);
         $design['font_mm'] = $num('font_mm', 1, 20, 3.2);
         $design['qr'] = !empty($given['qr']);
         $design['rotate_180'] = !empty($given['rotate_180']) ? 1 : 0;
@@ -435,7 +436,7 @@ try {
     $offX = $dots((float) ($design['offset_x_mm'] ?? 0));
     $offY = $dots((float) ($design['offset_y_mm'] ?? 0));
     $qrSize = !empty($design['qr']) ? $usable : 0;
-    $textWidth = $width - $left - $right - ($qrSize > 0 ? $qrSize + $dots(1.0) : 0);
+    $textWidth = $width - $left - $right + $dots((float) ($design['text_extra_mm'] ?? 0)) - ($qrSize > 0 ? $qrSize + $dots(1.0) : 0);
     $count = max(1, count($lines));
     $font = (int) min($dots((float) $design['font_mm']), floor($usable / $count * 0.9));
     $clean = static fn(string $text): string => str_replace(array('^', '~', '\\'), ' ', $text);
