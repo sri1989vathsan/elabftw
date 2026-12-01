@@ -1,5 +1,16 @@
 [
   {
+    "id": "links-heading-closes",
+    "date": "2026-12-01",
+    "area": "Others",
+    "featured": false,
+    "title": "Links heading closes the whole section",
+    "summary": "Clicking Links now closes and opens everything under it, not just the little i button next to it.",
+    "details": [
+      "The groups inside (Experiment links, Resource links and so on) keep their own open or closed state."
+    ]
+  },
+  {
     "id": "saved-badge-green",
     "date": "2026-11-30",
     "area": "Others",
